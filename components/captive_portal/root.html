@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>智能小夜灯</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;background:#f5f6f7;color:#1a1a1a;font-size:15px;padding:12px 12px 40px;max-width:520px;margin:0 auto}
+.screen{display:none}.screen.active{display:block}
+.nav{display:flex;align-items:center;gap:10px;margin:2px 0 12px}
+.nav b{font-size:19px}.nav .val{margin-left:auto}
+.back{border:0;background:#fff;border-radius:8px;padding:6px 12px;font-size:14px;color:#333}
+.card{background:#fff;border-radius:12px;padding:14px;margin-bottom:10px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid #f2f2f2;min-height:40px}
+.row:first-child{border-top:0}
+.lbl{flex:none;color:#333}.val{color:#666;font-size:13px;text-align:right}
+.sub{color:#999;font-size:12px;line-height:1.5;margin-top:6px}
+button{border:0;border-radius:9px;padding:9px 12px;background:#f0f0f2;color:#222;font-size:14px;cursor:pointer}
+button:active{opacity:.75}button:disabled{opacity:.45}
+.btn-p{background:#ff6900;color:#fff}.btn-b{background:#0070ff;color:#fff}
+.pwr{display:block;width:100%;border-radius:12px;background:#ff6900;color:#fff;padding:16px;text-align:center;font-size:18px;font-weight:600}
+.pwr.off{background:#b9bcc2}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
+.grid button{padding:10px 4px;font-size:13px}.grid button.on{background:#ff6900;color:#fff}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+input[type=range]{width:100%;accent-color:#ff6900}
+input[type=text],input[type=password],input[type=number],input[type=date],input[type=time],select{border:1px solid #ddd;border-radius:7px;padding:7px 8px;font-size:14px;background:#fff;max-width:100%}
+input[type=checkbox]{width:18px;height:18px;accent-color:#00b365}
+input.dirty,select.dirty{border-color:#ff6900;background:#fff8f3}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chip{border:1px solid #ddd;border-radius:14px;padding:4px 10px;font-size:13px;cursor:pointer;background:#fff}
+.chip.on{border-color:#ff6900;color:#ff6900;background:#fff4ec}
+.days{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px}
+.day{border:1px solid #ddd;border-radius:6px;padding:4px 8px;font-size:13px;cursor:pointer;background:#fff}
+.day.on{border-color:#ff6900;color:#ff6900;background:#fff4ec}
+.titem{border-top:1px solid #f2f2f2;padding:10px 0;display:flex;align-items:center;gap:8px}
+.titem:first-child{border-top:0}
+.tinfo{flex:1;min-width:0;cursor:pointer}
+.ttime{font-size:16px;font-weight:600}.trep{font-size:12px;color:#999}
+.tact{font-size:12px;background:#f0f0f2;border-radius:4px;padding:2px 6px;margin-left:6px;font-weight:400}
+.tact.on{background:#fff0e5;color:#ff6900}
+.tdel{color:#ff4d4f;font-size:13px;border:0;background:none;padding:4px}
+.empty{text-align:center;color:#999;padding:18px 0;font-size:14px}
+.logitem{display:flex;gap:12px;border-left:2px solid #ff6900;padding:0 0 12px 12px;margin-left:6px;position:relative}
+.logitem:before{content:"";position:absolute;left:-5px;top:4px;width:8px;height:8px;border-radius:50%;background:#ff6900}
+.logitem .lt{color:#999;font-size:13px;flex:none;width:62px}
+.logitem .le{font-size:14px}.ldetail{font-size:12px;color:#999;margin-top:3px}
+.bar{display:flex;gap:2px;margin-top:6px}.bar i{flex:1;height:6px;background:#eee;border-radius:2px}.bar i.on{background:#ff6900}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:rgba(0,0,0,.8);color:#fff;padding:8px 16px;border-radius:18px;font-size:13px;display:none;z-index:9}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+
+<!-- ============ 主页 ============ -->
+<div class="screen active" id="scr-home">
+  <div class="nav"><b>智能小夜灯</b><span class="val" id="time_status"></span></div>
+  <div class="card">
+    <button class="pwr off" id="powerbtn">已灭灯</button>
+    <div class="sub" id="pwrsub"></div>
+    <div class="row"><span class="lbl">亮度</span><span class="val" id="bval"></span></div>
+    <input type="range" id="bright" min="20" max="100" step="1">
+    <div class="row"><span class="lbl">亮度 % / 色温 % 手动输入</span>
+      <span><input type="number" id="bnum" min="20" max="100" style="width:58px"><button id="bok">设亮度</button>
+      <input type="number" id="ctk_num" min="0" max="100" style="width:58px"><button id="ctk_ok">设色温</button></span></div>
+    <div class="row"><span class="lbl">色温</span><span class="val" id="ctk"></span></div>
+    <input type="range" id="color_temp" min="0" max="100" step="1">
+    <div class="chips" id="ct_presets"></div>
+    <div class="row"><span class="lbl">雷达感应控灯</span><input type="checkbox" id="radar_en_home"></div>
+    <div class="row"><span class="lbl">生物节律 2.0</span><span><input type="checkbox" id="bio_en"> <input type="number" id="bio_strength" min="0" max="100" style="width:56px"> %</span></div>
+    <button class="btn-b" id="biosave" style="width:100%;margin-top:6px">保存生物节律</button>
+  </div>
+  <div class="card">
+    <div class="row"><span class="lbl">情景模式</span><span class="val" id="sceneshow"></span></div>
+    <div class="grid">
+      <button class="scn" data-scene="1">日光</button><button class="scn" data-scene="2">月光</button>
+      <button class="scn" data-scene="3">温馨</button><button class="scn" data-scene="4">影院</button>
+      <button class="scn" data-scene="5">呼吸</button><button class="scn" data-scene="6">节拍</button>
+      <button class="scn" data-scene="7">助眠</button><button class="scn" data-scene="8">唤醒</button>
+    </div>
+    <button id="scnx" style="width:100%;margin-top:8px">退出情景</button>
+  </div>
+  <div class="card">
+    <div class="row"><span class="lbl">倒计时</span><span class="val" id="cdshow"></span></div>
+    <div class="row"><span>分钟 <input type="number" id="cd_min" min="1" max="1440" value="30" style="width:70px"></span>
+      <span>到点 <select id="cd_action"><option value="0">关灯</option><option value="1">开灯</option></select></span></div>
+    <div class="grid3"><button class="btn-p" id="cdstart">启动</button><button id="cdstop">取消</button><button onclick="go('timer')">定时</button></div>
+  </div>
+  <div class="card">
+    <div class="grid3">
+      <button onclick="go('timer')">定时开关</button>
+      <button onclick="go('log')">灯光日志</button>
+      <button onclick="go('sensor')">感应与校准</button>
+      <button onclick="go('settings')">系统设置</button>
+      <button onclick="loadState()">刷新状态</button>
+      <button onclick="go('home')">返回主页</button>
+    </div>
+    <div class="sub" id="sta_status"></div>
+    <div class="sub" id="home_status"></div>
+    <div class="sub" id="ap_info"></div>
+  </div>
+</div>
+
+<!-- ============ 定时开关 ============ -->
+<div class="screen" id="scr-timer">
+  <div class="nav"><button class="back" onclick="go('home')">返回</button><b>定时开关</b></div>
+  <div class="card">
+    <div id="tmrlist"></div>
+    <div class="grid3" style="margin-top:10px">
+      <button class="btn-p" id="tmraddp">＋ 定点</button>
+      <button class="btn-p" id="tmraddr">＋ 时段</button>
+      <button onclick="go('home')">完成</button>
+    </div>
+    <div class="sub">最多 16 条；1 分钟粒度；需联网对时后生效。支持开/关灯、启动情景(日光/助眠/唤醒等)和退出情景；时段启动助眠/唤醒时渐变时长=时段长度；定时开灯保持亮，直到定时关灯或手动关灯。</div>
+  </div>
+  <div class="card" id="tmredit" style="display:none">
+    <b id="te_title">编辑定时</b>
+    <div class="row"><span class="lbl">类型</span><select id="te_kind"><option value="0">定点开关设备</option><option value="1">定时段开关设备</option></select></div>
+    <div class="row" id="te_anchor_row"><span class="lbl">时间依据</span><select id="te_anchor"></select></div>
+    <div class="row" id="te_time_row"><span class="lbl">开始时间</span><span><select id="te_sh"></select> 时 <select id="te_sm"></select> 分</span></div>
+    <div class="row hide" id="te_eh_row"><span class="lbl">结束时间</span><span><select id="te_eh"></select> 时 <select id="te_em"></select> 分</span></div>
+    <div class="row hide" id="te_off_row"><span class="lbl">日出/日落偏移</span><span><input type="number" id="te_off" min="-120" max="120" value="0" style="width:66px"> 分钟</span></div>
+    <div class="row" id="te_act_row"><span class="lbl" id="te_act_lbl">执行动作</span><select id="te_act"><option value="1">开灯</option><option value="0">关灯</option><option value="2">情景·日光</option><option value="3">情景·月光</option><option value="4">情景·温馨</option><option value="5">情景·影院</option><option value="6">情景·呼吸</option><option value="7">情景·节拍</option><option value="8">情景·助眠</option><option value="9">情景·唤醒</option><option value="10">退出情景</option></select></div>
+    <div class="row hide" id="te_eact_row"><span class="lbl">结束动作</span><select id="te_eact"><option value="0">关灯</option><option value="1">开灯</option><option value="2">情景·日光</option><option value="3">情景·月光</option><option value="4">情景·温馨</option><option value="5">情景·影院</option><option value="6">情景·呼吸</option><option value="7">情景·节拍</option><option value="8">情景·助眠</option><option value="9">情景·唤醒</option><option value="10">退出情景</option></select></div>
+    <div class="sub" id="te_scene_hint">情景动作：时段启动助眠/唤醒时渐变时长=时段长度(最长180分钟)，如 07:30 启动“情景·唤醒” → 08:00 结束选择“开灯”保持亮或“关灯”；定点启动用“助眠/唤醒(分钟)”设置。</div>
+    <div class="row" style="display:block">
+      <span class="lbl">重复</span>
+      <div class="chips" id="te_presets">
+        <span class="chip" data-days="0">单次</span><span class="chip" data-days="127">每天</span>
+        <span class="chip" data-days="31">工作日</span><span class="chip" data-days="96">周末</span>
+      </div>
+      <div class="days" id="te_days">
+        <span class="day" data-bit="0">一</span><span class="day" data-bit="1">二</span>
+        <span class="day" data-bit="2">三</span><span class="day" data-bit="3">四</span>
+        <span class="day" data-bit="4">五</span><span class="day" data-bit="5">六</span>
+        <span class="day" data-bit="6">日</span>
+      </div>
+    </div>
+    <div class="grid3" style="margin-top:10px">
+      <button class="btn-p" id="te_save">保存定时</button>
+      <button id="te_cancel">取消</button>
+      <button onclick="go('home')">回主页</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="row"><span class="lbl">今日日出/日落</span><span class="val" id="sungeo"></span></div>
+    <div class="row"><span class="lbl">经纬度(用于日出日落)</span><span><input type="number" id="geo_lat" step="0.01" style="width:72px"> <input type="number" id="geo_lon" step="0.01" style="width:76px"></span></div>
+    <button id="geosave" style="width:100%">保存经纬度</button>
+  </div>
+</div>
+
+<!-- ============ 灯光日志 ============ -->
+<div class="screen" id="scr-log">
+  <div class="nav"><button class="back" onclick="go('home')">返回</button><b>灯光日志</b></div>
+  <div class="card">
+    <div class="row"><span class="lbl" id="lg_day" style="font-size:18px;font-weight:600">--</span>
+      <span><input type="date" id="lg_picker" max="2099-12-31"></span></div>
+    <div class="grid3">
+      <button onclick="pickLogDate(-1)">前一天</button>
+      <button onclick="loadLog()">刷新</button>
+      <button onclick="pickLogDate(0)">今天</button>
+    </div>
+    <div class="sub">触发源：手动/网页/命令行/MQTT/雷达/PIR/定时/倒计时/情景</div>
+  </div>
+  <div class="card">
+    <div id="loglist"></div>
+    <div class="row"><span class="lbl">调试详情(AD/距离/亮度/PIR)</span><input type="checkbox" id="lg_detail"></div>
+  </div>
+</div>
+
+<!-- ============ 感应与校准 ============ -->
+<div class="screen" id="scr-sensor">
+  <div class="nav"><button class="back" onclick="go('home')">返回</button><b>感应与校准</b></div>
+  <div class="card">
+    <div class="row"><span class="lbl">毫米波雷达使能</span><input type="checkbox" id="radar_en"></div>
+    <div class="row"><span class="lbl">热释电 PIR 使能</span><input type="checkbox" id="pir_en"></div>
+    <div class="row"><span class="lbl">雷达灵敏度</span><span><input type="number" id="radar_sens" min="0" max="100" style="width:70px"></span></div>
+    <div class="row"><span class="lbl">感应距离</span>
+      <select id="sens_range"><option value="0">近 (2.8m)</option><option value="1">中 (4.2m)</option><option value="2">远 (6.3m)</option></select></div>
+    <div class="row"><span class="lbl">环境光判断</span>
+      <select id="sens_light_mode"><option value="0">不判断</option><option value="1">昏暗</option><option value="2">明亮</option></select></div>
+    <div class="row"><span class="lbl">有人 / 无人动作</span>
+      <span><select id="sens_on_act"><option value="0">有人开灯</option><option value="1">不动作</option></select>
+      <select id="sens_off_act"><option value="0">无人关灯</option><option value="1">不动作</option></select></span></div>
+    <div class="row"><span class="lbl">有人无人状态上报</span><input type="checkbox" id="sens_report_en"></div>
+    <div class="row"><span class="lbl">感应开灯不生效时段</span>
+      <span><input type="checkbox" id="sens_quiet_en"> <input type="time" id="sens_quiet_start" style="width:82px">-<input type="time" id="sens_quiet_end" style="width:82px"></span></div>
+    <div class="row"><span class="lbl">光感 AD 阈值</span><span><input type="number" id="light_th" min="0" max="4095" style="width:80px"></span></div>
+    <div class="row"><span class="lbl">无人关灯时长(秒)</span><span><input type="number" id="idle_s" min="5" max="1800" style="width:80px"></span></div>
+    <button class="btn-p" id="radarsave" style="width:100%">保存感应设置</button>
+    <div class="sub" id="luxshow"></div>
+  </div>
+  <div class="card">
+    <b>实时感应监控</b>
+    <div class="row"><span class="lbl">当前状态</span><span class="val" id="sensstate"></span></div>
+    <div class="row"><span class="lbl">感应预计</span><span class="val" id="senseta"></span></div>
+    <div class="row"><span class="lbl">无人时长</span><span class="val" id="idleinfo"></span></div>
+    <div class="row"><span class="lbl">最近运动</span><span class="val" id="motionshow"></span></div>
+    <div class="row"><span class="lbl">雷达帧/占比</span><span class="val" id="radardetail"></span></div>
+    <div class="row"><span class="lbl">雷达距离/能量</span><span class="val" id="radarinfo"></span></div>
+    <div class="sub" style="margin-top:10px">16 距离门能量 / 底噪学习（每门 0.7m）</div>
+    <div id="gateChart" style="display:flex;align-items:flex-end;gap:2px;height:66px;padding:6px 0 4px;border-bottom:1px solid #e5e7eb"></div>
+    <div class="sub" id="gateshow"></div>
+    <div class="row"><span class="lbl">感应来源</span><span class="val" id="srcinfo"></span></div>
+  </div>
+  <div class="card">
+    <b>雷达底噪校准</b>
+    <div class="row"><span class="lbl">采集时长(秒)</span><span><input type="number" id="cal_sec" min="5" max="120" value="30" style="width:70px"></span></div>
+    <div class="row"><span class="lbl">状态</span><span class="val" id="calstatus"></span></div>
+    <div class="sub" id="calbackup"></div>
+    <div class="grid3" style="margin-top:8px">
+      <button class="btn-p" id="calstart">开始校准</button>
+      <button id="calrevert">撤销</button>
+      <button id="calfactory">恢复出厂</button>
+    </div>
+  </div>
+  <div class="card">
+    <b>调光渐变与校正</b>
+    <div class="row"><span class="lbl">开灯渐变(秒)</span><span><input type="number" id="fadeon" step="0.1" min="0" max="20" style="width:70px"></span></div>
+    <div class="row"><span class="lbl">关灯渐变(秒)</span><span><input type="number" id="fadeoff" step="0.1" min="0" max="20" style="width:70px"></span></div>
+    <div class="row"><span class="lbl">调光渐变(秒)</span><span><input type="number" id="fadetime" step="0.1" min="0" max="20" style="width:70px"></span></div>
+    <div class="row"><span class="lbl">Gamma 校正</span><input type="checkbox" id="gamma_corr"></div>
+    <button class="btn-b" id="prosave" style="width:100%">保存调光参数</button>
+  </div>
+</div>
+
+<!-- ============ 系统设置 ============ -->
+<div class="screen" id="scr-settings">
+  <div class="nav"><button class="back" onclick="go('home')">返回</button><b>系统设置</b></div>
+  <div class="card">
+    <b>家庭 WiFi</b>
+    <div class="row"><span class="lbl">SSID</span><input type="text" id="ssid" style="width:60%"></div>
+    <div class="row"><span class="lbl">密码</span><input type="password" id="pass" style="width:60%"></div>
+    <button class="btn-b" id="wifisave" style="width:100%">保存并连接</button>
+  </div>
+  <div class="card">
+    <b>睡眠时段</b>
+    <div class="row"><span class="lbl">启用</span><input type="checkbox" id="sleep_en"></div>
+    <div class="row"><span class="lbl">开始</span><span><select id="sleep_start_h"></select> 时 <select id="sleep_start_m"></select> 分</span></div>
+    <div class="row"><span class="lbl">结束</span><span><select id="sleep_end_h"></select> 时 <select id="sleep_end_m"></select> 分</span></div>
+    <div class="row"><span class="lbl">睡眠亮度 %</span><input type="number" id="sleep_bright" min="20" max="100" style="width:70px"></div>
+    <div class="row"><span class="lbl">睡眠色温 %</span><input type="number" id="sleep_ct" min="0" max="100" style="width:70px"></div>
+    <button class="btn-b" id="sleepsave" style="width:100%">保存睡眠时段</button>
+  </div>
+  <div class="card">
+    <b>生物节律 2.0</b>
+    <div class="row"><span class="lbl">启用 / 强度%</span><span><input type="checkbox" id="bio_en2"> <input type="number" id="bio_strength2" min="0" max="100" style="width:60px"></span></div>
+    <div class="row"><span class="lbl">生效日</span></div>
+    <div class="days" id="bio_days">
+      <button class="day" data-bit="0">一</button><button class="day" data-bit="1">二</button>
+      <button class="day" data-bit="2">三</button><button class="day" data-bit="3">四</button>
+      <button class="day" data-bit="4">五</button><button class="day" data-bit="5">六</button>
+      <button class="day" data-bit="6">日</button>
+    </div>
+    <div class="sub">6 节点(-1=不调节): 日出前 / 日出后 / 正午 / 日落前 / 日落后 / 00:00</div>
+    <div class="row"><span class="lbl">日出前 亮度/色温</span><span><input type="number" id="b0_b" min="-1" max="100" style="width:58px"> <input type="number" id="b0_ct" min="-1" max="100" style="width:58px"></span></div>
+    <div class="row"><span class="lbl">日出后 亮度/色温</span><span><input type="number" id="b1_b" min="-1" max="100" style="width:58px"> <input type="number" id="b1_ct" min="-1" max="100" style="width:58px"></span></div>
+    <div class="row"><span class="lbl">正午 亮度/色温</span><span><input type="number" id="b2_b" min="-1" max="100" style="width:58px"> <input type="number" id="b2_ct" min="-1" max="100" style="width:58px"></span></div>
+    <div class="row"><span class="lbl">日落前 亮度/色温</span><span><input type="number" id="b3_b" min="-1" max="100" style="width:58px"> <input type="number" id="b3_ct" min="-1" max="100" style="width:58px"></span></div>
+    <div class="row"><span class="lbl">日落后 亮度/色温</span><span><input type="number" id="b4_b" min="-1" max="100" style="width:58px"> <input type="number" id="b4_ct" min="-1" max="100" style="width:58px"></span></div>
+    <div class="row"><span class="lbl">00:00 亮度/色温</span><span><input type="number" id="b5_b" min="-1" max="100" style="width:58px"> <input type="number" id="b5_ct" min="-1" max="100" style="width:58px"></span></div>
+    <div class="grid3" style="margin-top:8px"><button class="btn-b" id="biosave2">保存节律</button><button id="bioreset">恢复出厂</button></div>
+  </div>
+  <div class="card">
+    <b>模式参数(亮度% / 色温%)</b>
+    <div class="row"><span class="lbl">日光</span><span><input type="number" id="sc0_b" min="20" max="100" style="width:58px"> <input type="number" id="sc0_ct" min="0" max="100" style="width:58px"></span></div>
+    <div class="row"><span class="lbl">月光</span><span><input type="number" id="sc1_b" min="20" max="100" style="width:58px"> <input type="number" id="sc1_ct" min="0" max="100" style="width:58px"></span></div>
+    <div class="row"><span class="lbl">温馨</span><span><input type="number" id="sc2_b" min="20" max="100" style="width:58px"> <input type="number" id="sc2_ct" min="0" max="100" style="width:58px"></span></div>
+    <div class="row"><span class="lbl">影院</span><span><input type="number" id="sc3_b" min="20" max="100" style="width:58px"> <input type="number" id="sc3_ct" min="0" max="100" style="width:58px"></span></div>
+    <div class="row"><span class="lbl">混光曲线</span>
+      <select id="ct_algo"><option value="0">线性(默认)</option><option value="1">宽域(修正曲线)</option></select></div>
+    <div class="sub">仅调节双色灯珠混光比例; 色温以 0~100% 表示, 未做 K 值标定</div>
+    <div class="row"><span class="lbl">动画速度 1-10</span><input type="number" id="scene_speed" min="1" max="10" style="width:70px"></div>
+    <div class="row"><span class="lbl">助眠/唤醒(分钟)</span><input type="number" id="scene_dur" min="1" max="180" style="width:70px"></div>
+    <button class="btn-b" id="scpresave" style="width:100%">保存模式参数</button>
+  </div>
+  <div class="card">
+    <b>巴法云 MQTT(可选)</b>
+    <div class="row"><span class="lbl">Client ID</span><input type="text" id="bemfa_id" style="width:60%"></div>
+    <div class="row"><span class="lbl">Topic</span><input type="text" id="bemfa_topic" style="width:60%"></div>
+    <button class="btn-b" id="bemfasave" style="width:100%">保存 MQTT</button>
+  </div>
+  <div class="card">
+    <b>OTA 升级</b>
+    <div class="row"><span class="lbl">固件版本</span><span class="val" id="fwversion"></span></div>
+    <div class="row"><span class="lbl">网络</span><span class="val" id="otasta"></span></div>
+    <div class="row"><span class="lbl">状态</span><span class="val" id="otastatus"></span></div>
+    <div class="row"><span class="lbl">固件 URL</span><input type="text" id="ota_url" style="width:60%"></div>
+    <div class="grid3"><button id="otasave">保存地址</button><button class="btn-p" id="otastart">开始升级</button><button onclick="go('home')">回主页</button></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<script>
+const $ = id => document.getElementById(id);
+let S = {}, lastTouch = 0, loadBusy = false, logBusy = false;
+const N = {pwr:0, cd:0, cdStop:0, sc:0, ota:0, cal:0, rev:0, fac:0};
+let timerList = [], timerEditIdx = -1;
+const DAY_NAMES = ['一','二','三','四','五','六','日'];
+/* 色温档位仅用名称 + 百分比(未实测灯具实际色温, 不标 K 值) */
+const CT_PRESETS = [['烛光',0],['暖黄',5],['暖白',8],['自然',12],['正白',18],['日光',26],['冷白',40],['极冷',100]];
+const SCENE_NAMES = {1:'日光',2:'月光',3:'温馨',4:'影院',5:'呼吸',6:'节拍',7:'助眠',8:'唤醒'};
+const LG_TYPE = {1:'开灯',2:'关灯',3:'有人',4:'无人',5:'定时设置'};
+const LG_SRC = {1:'手动触发',2:'雷达触发',3:'PIR触发',4:'定时触发',5:'倒计时触发',6:'情景触发',7:'网页触发',8:'命令行触发',9:'MQTT触发',10:'BLE触发(保留)'};
+const LG_AMB = {1:'昏暗',2:'明亮'};
+let lgDetail=false, lgSelDate='', lgRows=[];
+const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+const fmtHHMM=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+function markTouch(){lastTouch=Date.now()}
+/* 编辑保护: /api/state 每 5 秒轮询一次, 用户正在编辑的字段不能被设备值覆盖 */
+const dirty = new Set();
+let lastSaveBtn = null;
+const isEditing = id => dirty.has(id) || document.activeElement === $(id);
+const setVal = (id, v) => { const el = $(id); if (el && !isEditing(id)) el.value = v; };
+const setChk = (id, v) => { const el = $(id); if (el && !isEditing(id)) el.checked = v; };
+function markDirty(el){
+  if (!el || !el.id) return;
+  if (el.id === 'bright' || el.id === 'color_temp' || el.id === 'radar_en_home') return; /* 即时保存控件 */
+  if (el.id.startsWith('lg_') || el.id.startsWith('te_')) return; /* 日志/定时弹窗不参与轮询覆盖 */
+  dirty.add(el.id); el.classList.add('dirty');
+}
+document.addEventListener('input', e => {
+  if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) markDirty(e.target);
+}, true);
+document.addEventListener('change', e => {
+  if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) markDirty(e.target);
+}, true);
+document.addEventListener('pointerdown', e => { lastSaveBtn = e.target.closest ? e.target.closest('button') : null; }, true);
+document.addEventListener('click', e => { lastSaveBtn = e.target.closest ? e.target.closest('button') : null; }, true);
+function clearDirtyInCard(btn){
+  if (!btn) return;
+  const card = btn.closest('.card');
+  if (!card) return;
+  card.querySelectorAll('[id]').forEach(el => { dirty.delete(el.id); el.classList.remove('dirty'); });
+}
+function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(toast._t);toast._t=setTimeout(()=>t.style.display='none',1800)}
+function go(name){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  $('scr-'+name).classList.add('active'); window.scrollTo(0,0);
+  if(name==='log') loadLog();
+}
+for(let x=0;x<24;x++)for(const id of ['sleep_start_h','sleep_end_h','te_sh','te_eh']){
+  const o=document.createElement('option');o.value=x;o.textContent=x;$(id).appendChild(o);
+}
+for(let x=0;x<60;x++)for(const id of ['sleep_start_m','sleep_end_m','te_sm','te_em']){
+  const o=document.createElement('option');o.value=x;o.textContent=String(x).padStart(2,'0');$(id).appendChild(o);
+}
+$('ct_presets').innerHTML=CT_PRESETS.map(([n,ct])=>'<span class="chip" data-ct="'+ct+'">'+n+'</span>').join('');
+$('ct_presets').onclick=e=>{const c=e.target.closest('.chip');if(!c)return;const ct=+c.dataset.ct;markTouch();save({color_temp:ct});toast('已设为 '+c.textContent+' '+ct+'%')};
+
+function applyState(touchGuard){
+  const isOn=S.light==='on', pres=S.presence==='1', ad=+S.ad_raw, th=+S.light_th;
+  const dark=(S.ad_raw!==undefined&&th>0)?(ad<th):null;
+  const env=dark===null?'--':(dark?'暗啦':(ad<th*2?'较暗':'明亮'));
+  const SRC={sensor:'感应亮灯',manual:'手动亮灯',timer:'定时保持',scene:'情景模式',countdown:'倒计时亮灯'};
+  $('powerbtn').className='pwr'+(isOn?'':' off');
+  $('powerbtn').textContent=isOn?'亮灯中':'已灭灯';
+  $('pwrsub').textContent=isOn?((SRC[S.light_src]||'亮灯')+' · 亮度 '+(S.bright||'--')+'% · 色温 '+(S.color_temp||0)+'%'+(S.ad_raw!==undefined?' · 开灯前AD '+ad:''))
+    :('灯已熄灭 · 环境光 '+env+' · AD '+(S.ad_raw!==undefined?ad:'--'));
+  $('bval').textContent=(S.bright||'--')+'%'; $('ctk').textContent=(S.color_temp||0)+'%';
+  $('sceneshow').textContent=+(S.scene||0)?('当前: '+(SCENE_NAMES[+S.scene]||'')):'当前: 常规(感应)';
+  document.querySelectorAll('.scn').forEach(b=>b.classList.toggle('on',+b.dataset.scene===+(S.scene||0)));
+  const cdr=+S.cd_remaining||0;
+  $('cdshow').textContent=cdr>0?('剩余 '+Math.floor(cdr/60)+' 分 '+(cdr%60)+' 秒'):'--';
+  $('sta_status').textContent=S.sta_connected=='1'?('家庭WiFi 已连接: '+(S.sta_ip||'')):(S.ssid?('家庭WiFi 未连接: '+S.ssid):'家庭WiFi 未配置');
+  $('home_status').textContent=(S.time_synced=='1'?('已对时 '+S.time):'未对时(定时/睡眠不生效)')+' · '+(pres?'有人':'无人')+' · 环境光 '+env;
+  $('ap_info').textContent='AP IP: '+(S.ap_ip||'?');
+  $('time_status').textContent=S.time_synced=='1'?('已对时 '+(S.time||'').slice(11)):'未对时';
+  const sync=(k,v)=>{if(v!==undefined&&(+v)>N[k])N[k]=+v;};
+  sync('pwr',S.pwr_cmd);sync('cd',S.cd_start);sync('cdStop',S.cd_stop);sync('sc',S.scene_cmd);
+  sync('ota',S.ota_cmd);sync('cal',S.cal_cmd);sync('rev',S.rev_cmd);sync('fac',S.fac_cmd);
+  /* 实时读数(始终刷新) */
+  $('luxshow').textContent='当前 AD 原始值: '+(S.ad_raw!==undefined?Math.round(S.ad_raw)+' / 4095':'--');
+  $('sensstate').textContent=S.radar==='wait'?'雷达等待数据':(S.radar==='off'?'雷达已关闭':
+    (pres?((S.presence_src==='pir')?'有人 · 热释电':(S.radar_state==='move'?'有人 · 运动中':S.radar_state==='still'?'有人 · 静止存在':'有人')):'无人'));
+  $('sensstate').style.color=S.radar==='wait'?'#0070ff':(pres?'#00b365':'#999');
+  const idleLeft=+S.idle_left||0, presentS=+S.presence_s||0, absent=+S.idle_now||0, idleCfg=S.idle_s||'--';
+  const onAct=+(S.sens_on_act||0), offAct=+(S.sens_off_act||0), hold=S.manual_hold==='1';
+  let eta=pres?(isOn?'有人,灯保持亮':(onAct?'有人动作:不动作':'有人在,环境判断通过即亮'))
+    :(isOn?(offAct?'无人不自动关灯':(hold?'手动保持亮，等有人再到无人后自动关灯':(idleLeft>0?('约 '+idleLeft+' 秒后自动关灯'):'即将自动关灯'))):'灯已关');
+  if(S.sens_quiet_en=='1'&&!isOn) eta+=' · 免打扰时段';
+  $('senseta').textContent=eta;
+  $('idleinfo').textContent=pres?('0 秒 (有人已持续 '+presentS+' 秒) / 设定 '+idleCfg+' 秒'):('已无人 '+absent+' 秒 / 设定 '+idleCfg+' 秒');
+  $('motionshow').textContent=S.idle_motion!==undefined?('距最近运动 '+S.idle_motion+' 秒'):'--';
+  const rst=S.radar_state||'off', rraw=S.radar_raw||rst;
+  const rl=m=>({move:'运动中',still:'静止存在',none:'无目标',wait:'等待数据',off:'已关闭'})[m]||m;
+  const ratio=S.radar_ratio!==undefined?+S.radar_ratio:0, dist=+S.radar_dist||0;
+  $('radardetail').textContent=rl(rst)+' · 原始帧 '+rl(rraw)+' · 近 3 秒有人帧占比 '+ratio+'%';
+  $('radarinfo').textContent=(dist>0?(dist/100).toFixed(2)+' m · ':'')+'能量 '+(S.radar_energy||0)+' (门'+(S.radar_gate||0)+')';
+  /* 16 距离门能量柱图(橙=当前能量, 蓝线=环境学习底噪) */
+  const chart=$('gateChart');
+  const ge=(S.radar_gates||'').split(',').map(Number);
+  const gb=(S.radar_base||'').split(',').map(Number);
+  if(ge.length===16&&gb.length===16&&ge.every(n=>isFinite(n))&&gb.every(n=>isFinite(n))){
+    const mx=Math.max(...ge,...gb,1);
+    if(chart.childElementCount!==16){
+      chart.innerHTML='';
+      for(let i=0;i<16;i++){
+        const c=document.createElement('div');
+        c.style.cssText='flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;position:relative';
+        const b=document.createElement('div');
+        b.style.cssText='width:100%;background:#ffc7a3;border-radius:3px 3px 0 0;min-height:2px';
+        const bl=document.createElement('div');
+        bl.style.cssText='position:absolute;left:0;right:0;height:2px;background:#0070ff;border-radius:1px';
+        c.appendChild(b);c.appendChild(bl);chart.appendChild(c);
+      }
+    }
+    for(let i=0;i<16;i++){
+      const c=chart.children[i], b=c.children[0], bl=c.children[1];
+      b.style.height=Math.max(2,Math.round((ge[i]||0)/mx*52))+'px';
+      b.style.background=ge[i]>(gb[i]||0)*2?'#ff6900':'#ffc7a3';
+      bl.style.bottom=(4+Math.round((gb[i]||0)/mx*52))+'px';
+    }
+    $('gateshow').textContent='能量 '+ge.join(',')+' | 底噪 '+gb.join(',');
+  } else $('gateshow').textContent='等待雷达 16 门能量数据...';
+  $('srcinfo').textContent=({both:'雷达 + 热释电',radar:'毫米波雷达',pir:'热释电 (PIR)'})[S.presence_src]||'无';
+  const cst=S.cal_state||'idle';
+  const ctext={idle:'空闲',prep:'读取当前门限...',collect:('采集中,剩余 '+(S.cal_left||0)+' 秒'),apply:'写入门限中...',revert:'撤销中...',factory:'恢复出厂中...',done:'已完成',fail:'失败(阶段 '+(S.cal_fail||0)+')'};
+  $('calstatus').textContent=ctext[cst]||'--';
+  $('calstatus').style.color=cst==='fail'?'#ff4d4f':(cst==='done'?'#00b365':(cst==='idle'?'#999':'#0070ff'));
+  $('calbackup').textContent=S.cal_backup=='1'?'已保存操作前门限, 可撤销':'暂无可撤销的配置快照';
+  const cbusy=['prep','collect','apply','revert','factory'].includes(cst), cready=S.radar==='ready';
+  $('calstart').disabled=cbusy||!cready; $('calrevert').disabled=cbusy||!cready||S.cal_backup!='1'; $('calfactory').disabled=cbusy||!cready;
+  $('fwversion').textContent=S.fw_version||'--';
+  $('otasta').textContent=S.sta_connected=='1'?'已连路由器(可升级)':'未连路由器(需联网才能 OTA)';
+  const ost=S.ota_state||'idle', opct=+S.ota_pct||0;
+  $('otastatus').textContent=ost==='downloading'?('下载中 '+opct+'%'):(ost==='done'?'升级成功, 正在重启':ost==='fail'?('升级失败: '+(S.ota_err||'未知')):'空闲');
+  $('sungeo').textContent=S.sunrise!==undefined?(('日出 '+S.sunrise+' · 日落 '+S.sunset)):'日出 --:-- · 日落 --:--(需联网对时)';
+  if(touchGuard) return;
+  setVal('bright',S.bright); setVal('color_temp',S.color_temp);
+  setVal('bnum',S.bright); setVal('ctk_num',S.color_temp);
+  setChk('radar_en_home',S.radar_en=='1'); setChk('radar_en',S.radar_en=='1'); setChk('pir_en',S.pir_en=='1');
+  setChk('bio_en',S.bio_en=='1'); setVal('bio_strength',S.bio_strength===undefined?60:S.bio_strength);
+  setChk('bio_en2',S.bio_en=='1'); setVal('bio_strength2',S.bio_strength===undefined?60:S.bio_strength);
+  const bp=(S.bio_cfg||'127;-1,0;-1,50;-1,80;-1,50;-1,40;-1,-1').split(';');
+  const bd=+bp[0]||0;
+  if(!isEditing('bio_days'))
+    document.querySelectorAll('#bio_days .day').forEach(el=>el.classList.toggle('on',!!(bd&(1<<(+el.dataset.bit)))));
+  for(let i=0;i<6;i++){const p=(bp[i+1]||'-1,-1').split(',');setVal('b'+i+'_b',p[0]);setVal('b'+i+'_ct',p[1]);}
+  setVal('radar_sens',S.radar_sens); setVal('light_th',S.light_th); setVal('idle_s',S.idle_s);
+  setVal('sens_range',S.sens_range===undefined?1:S.sens_range);
+  setVal('sens_light_mode',S.sens_light_mode===undefined?1:S.sens_light_mode);
+  setVal('sens_on_act',S.sens_on_act||0); setVal('sens_off_act',S.sens_off_act||0);
+  setChk('sens_report_en',S.sens_report_en===undefined?1:S.sens_report_en=='1');
+  setChk('sens_quiet_en',S.sens_quiet_en=='1');
+  const fmtMin=m=>{m=clamp(+m||0,0,1439);return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+  setVal('sens_quiet_start',fmtMin(S.sens_quiet_start===undefined?1320:S.sens_quiet_start));
+  setVal('sens_quiet_end',fmtMin(S.sens_quiet_end===undefined?360:S.sens_quiet_end));
+  setVal('cal_sec',S.cal_sec||30);
+  setVal('fadeon',(+S.fadeon||0)/10); setVal('fadeoff',(+S.fadeoff||0)/10); setVal('fadetime',(+S.fadetime||0)/10);
+  setChk('gamma_corr',S.gamma_corr=='1');
+  setVal('ssid',S.ssid||''); setVal('pass',S.pass||'');
+  setVal('bemfa_id',S.bemfa_id||''); setVal('bemfa_topic',S.bemfa_topic||'');
+  setVal('ota_url',S.ota_url||'');
+  setChk('sleep_en',S.sleep_en=='1');
+  const ss=clamp(+S.sleep_start||0,0,1439), se=clamp(+S.sleep_end||0,0,1439);
+  setVal('sleep_start_h',Math.floor(ss/60)); setVal('sleep_start_m',ss%60);
+  setVal('sleep_end_h',Math.floor(se/60)); setVal('sleep_end_m',se%60);
+  setVal('sleep_bright',S.sleep_bright); setVal('sleep_ct',S.sleep_ct);
+  const spr=(S.scene_presets||'100,70;20,50;70,0;20,20').split(';');
+  for(let i=0;i<4;i++){const p=(spr[i]||'').split(',');setVal('sc'+i+'_b',p[0]||20);setVal('sc'+i+'_ct',p[1]||0);}
+  setVal('ct_algo',S.ct_algo===undefined?0:S.ct_algo);
+  setVal('scene_speed',S.scene_speed||5); setVal('scene_dur',S.scene_dur||10);
+  setVal('cd_min',S.cd_min); setVal('cd_action',S.cd_action);
+  setVal('geo_lat',(+S.geo_lat/100||39.9).toFixed(2));
+  setVal('geo_lon',(+S.geo_lon/100||116.4).toFixed(2));
+  if(timerEditIdx===-1 && S.tmr_list!==undefined){timerList=parseTimers(S.tmr_list);renderTimers();}
+}
+async function loadState(){
+  if(loadBusy)return; loadBusy=true;
+  try{
+    const r=await fetch('/api/state',{cache:'no-store'});
+    const t=await r.text(), o={};
+    for(const ln of t.split('\n')){const i=ln.indexOf('=');if(i>0)o[ln.slice(0,i)]=decodeURIComponent(ln.slice(i+1));}
+    S=Object.assign(S,o);
+    applyState(Date.now()-lastTouch<3000);
+  }catch(e){}finally{loadBusy=false;}
+}
+async function save(obj){
+  const srcBtn = lastSaveBtn; lastSaveBtn = null;
+  try{
+    const r=await fetch('/api/state',{method:'POST',cache:'no-store',
+      headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},
+      body:new URLSearchParams(obj).toString()});
+    if(r.ok){markTouch();clearDirtyInCard(srcBtn);toast('已保存 ✓');loadState();}
+    else toast('保存失败: '+(await r.text()));
+  }catch(e){toast('保存失败: '+e);}
+}
+/* ---------- 主页控件 ---------- */
+$('powerbtn').onclick=()=>{markTouch();save({onoff:S.light==='on'?0:1,pwr_cmd:++N.pwr})};
+$('bright').onchange=()=>save({bright:$('bright').value});
+$('color_temp').onchange=()=>save({color_temp:$('color_temp').value});
+$('bok').onclick=()=>save({bright:clamp(Math.round(+$('bnum').value||20),20,100)});
+$('ctk_ok').onclick=()=>save({color_temp:clamp(Math.round(+$('ctk_num').value||0),0,100)});
+$('radar_en_home').onchange=()=>save({radar_en:$('radar_en_home').checked?1:0});
+$('biosave').onclick=()=>save({bio_en:$('bio_en').checked?1:0,bio_strength:+$('bio_strength').value});
+document.querySelectorAll('.scn').forEach(b=>b.onclick=()=>startScene(+b.dataset.scene));
+$('scnx').onclick=()=>startScene(0);
+$('cdstart').onclick=()=>save({cd_min:clamp(Math.round(+$('cd_min').value||30),1,1440),cd_action:$('cd_action').value,cd_start:++N.cd});
+$('cdstop').onclick=()=>save({cd_stop:++N.cdStop});
+/* ---------- 定时(米家逻辑: 定点/时段/日出日落/1分钟粒度) ---------- */
+function parseTimers(str){
+  const out=[];if(!str)return out;
+  const v2=String(str).startsWith('v2:'), body=v2?String(str).slice(3):String(str);
+  for(const seg of body.split(';')){
+    if(!seg)continue;
+    const p=seg.split(',').map(Number);
+    if(p.length!==(v2?10:4)||!p.every(Number.isFinite))continue;
+    out.push(v2?{en:p[0]?1:0,kind:p[1]?1:0,act:clamp(p[2]|0,0,10),act2:clamp(p[3]|0,0,10),min:clamp(p[4],0,1439),min2:clamp(p[5],0,1439),days:p[6]&127,sun:p[7]&255,off:clamp(p[8],-120,120),stage:p[9]?1:0}
+      :{en:p[0]?1:0,kind:0,act:p[1]?1:0,act2:0,min:clamp(p[2],0,1439),min2:clamp(p[2],0,1439),days:p[3]&127,sun:0,off:0,stage:0});
+    if(out.length>=16)break;
+  }
+  return out;
+}
+function stringifyTimers(list){
+  return 'v2:'+list.slice(0,16).map(t=>[t.en?1:0,t.kind?1:0,t.act|0,t.act2|0,t.min|0,t.min2|0,t.days&127,t.sun&255,t.off|0,t.stage?1:0].join(',')).join(';');
+}
+const ACT_NAMES={0:'关灯',1:'开灯',2:'日光',3:'月光',4:'温馨',5:'影院',6:'呼吸',7:'节拍',8:'助眠',9:'唤醒',10:'退出情景'};
+const actName=a=>ACT_NAMES[a]||'关灯';
+function fmtRepeat(d){
+  if(d===0)return '单次';if(d===127)return '每天';if(d===31)return '工作日';if(d===96)return '周末';
+  let s='';for(let b=0;b<7;b++)if(d&(1<<b))s+='周'+DAY_NAMES[b]+'、';return s.replace(/、$/,'')||'单次';
+}
+function fmtTimerTitle(t){
+  if(t.kind===0){
+    if(t.sun===1||t.sun===2){const base=t.sun===1?S.sunrise:S.sunset;const o=t.off?(' '+(t.off>0?'+'+t.off:t.off)+'分'):'';
+      return (t.sun===1?'日出':'日落')+o+(base&&t.off?' ('+fmtHHMM(clamp(base+t.off,0,1439))+')':'');}
+    return fmtHHMM(t.min);
+  }
+  if(t.sun===3)return '白天(日出至日落)';if(t.sun===4)return '夜晚(日落至日出)';
+  return fmtHHMM(t.min)+' - '+fmtHHMM(t.min2);
+}
+function renderTimers(){
+  $('tmrlist').innerHTML=timerList.length?timerList.map((t,i)=>
+    '<div class="titem"><div class="tinfo" onclick="editTimer('+i+')">'+
+    '<div class="ttime">'+fmtTimerTitle(t)+'<span class="tact '+((t.act>=1&&t.act<=9)?'on':'')+'">'+
+    (t.kind?(actName(t.act)+'→'+actName(t.act2)):actName(t.act))+'</span></div>'+
+    '<div class="trep">'+(t.kind?'时段':'定点')+' · '+fmtRepeat(t.days)+(t.en?'':' · 已停用')+'</div></div>'+
+    '<input type="checkbox" '+(t.en?'checked':'')+' onchange="toggleTimer('+i+',this.checked)">'+
+    '<button class="tdel" onclick="delTimer('+i+')">删</button></div>').join('')
+    :'<div class="empty">定时列表为空</div>';
+}
+function saveTimers(){save({tmr_list:stringifyTimers(timerList)})}
+function toggleTimer(i,on){if(!timerList[i])return;timerList[i].en=on?1:0;saveTimers()}
+function delTimer(i){timerList.splice(i,1);if(timerEditIdx===i)closeTmrEditor();saveTimers()}
+function syncDayUI(days){
+  document.querySelectorAll('#te_days .day').forEach(el=>el.classList.toggle('on',!!(days&(1<<(+el.dataset.bit)))));
+  document.querySelectorAll('#te_presets .chip').forEach(el=>el.classList.toggle('on',(+el.dataset.days)===days));
+}
+function currentDays(){let d=0;document.querySelectorAll('#te_days .day').forEach(el=>{if(el.classList.contains('on'))d|=1<<(+el.dataset.bit)});return d}
+$('te_presets').onclick=e=>{const c=e.target.closest('.chip');if(c)syncDayUI(+c.dataset.days)};
+$('te_days').onclick=e=>{const d=e.target.closest('.day');if(d){d.classList.toggle('on');document.querySelectorAll('#te_presets .chip').forEach(el=>el.classList.toggle('on',(+el.dataset.days)===currentDays()))}};
+function syncEditorUI(){
+  const kind=+$('te_kind').value, a=+$('te_anchor').value, bySun=(kind===0&&a>0);
+  $('te_time_row').classList.toggle('hide',bySun);
+  $('te_off_row').classList.toggle('hide',!bySun);
+  $('te_eh_row').classList.toggle('hide',kind===0||a>0);
+  $('te_eact_row').classList.toggle('hide',kind===0);
+  $('te_act_lbl').textContent=kind===0?'执行动作':'开始动作';
+}
+function fillAnchors(kind){
+  const sel=$('te_anchor'), cur=+sel.value||0;
+  sel.innerHTML=kind===0?'<option value="0">指定时间</option><option value="1">日出±偏移</option><option value="2">日落±偏移</option>'
+    :'<option value="0">指定时间段</option><option value="3">白天(日出至日落)</option><option value="4">夜晚(日落至日出)</option>';
+  sel.value=String((kind===0&&cur<=2)||(kind===1&&cur>=3)?cur:0);
+  syncEditorUI();
+}
+$('te_kind').onchange=()=>fillAnchors(+$('te_kind').value);
+$('te_anchor').onchange=syncEditorUI;
+function openEditor(kind,idx){
+  timerEditIdx=idx;
+  const t=idx>=0?timerList[idx]:{en:1,kind,act:1,act2:0,min:18*60,min2:20*60,days:127,sun:0,off:0,stage:0};
+  $('te_title').textContent=idx>=0?'编辑定时':(kind===0?'添加定点定时':'添加时段定时');
+  $('te_kind').value=String(t.kind); fillAnchors(t.kind);
+  $('te_anchor').value=String(t.kind===0?(t.sun<=2?t.sun:0):(t.sun>=3?t.sun:0));
+  syncEditorUI();
+  $('te_sh').value=Math.floor(t.min/60);$('te_sm').value=t.min%60;
+  $('te_eh').value=Math.floor(t.min2/60);$('te_em').value=t.min2%60;
+  $('te_off').value=t.off||0;$('te_act').value=String(t.act);$('te_eact').value=String(t.act2);
+  syncDayUI(t.days); $('tmredit').style.display='block';
+  $('tmredit').scrollIntoView({block:'start'});
+}
+function closeTmrEditor(){timerEditIdx=-1;$('tmredit').style.display='none'}
+function editTimer(i){if(timerList[i])openEditor(timerList[i].kind,i)}
+$('tmraddp').onclick=()=>openEditor(0,-2);
+$('tmraddr').onclick=()=>openEditor(1,-2);
+$('te_cancel').onclick=closeTmrEditor;
+$('te_save').onclick=()=>{
+  const kind=+$('te_kind').value, a=+$('te_anchor').value;
+  const min=(+$('te_sh').value)*60+(+$('te_sm').value), min2=(+$('te_eh').value)*60+(+$('te_em').value);
+  const item={en:timerEditIdx>=0?timerList[timerEditIdx].en:1,kind,
+    act:clamp(parseInt($('te_act').value,10)||0,0,10),
+    act2:kind===0?0:clamp(parseInt($('te_eact').value,10)||0,0,10),
+    min:kind===0&&a>0?0:min, min2:kind===0?min:(a>0?0:min2),
+    days:currentDays(),sun:a,off:kind===0&&a>0?clamp(Math.round(+$('te_off').value||0),-120,120):0,stage:0};
+  if(timerEditIdx>=0)timerList[timerEditIdx]=item;
+  else if(timerList.length<16)timerList.push(item);
+  closeTmrEditor();renderTimers();saveTimers();
+};
+$('geosave').onclick=()=>save({geo_lat:Math.round(clamp(+$('geo_lat').value||39.9,-90,90)*100),geo_lon:Math.round(clamp(+$('geo_lon').value||116.4,-180,180)*100)});
+/* ---------- 灯光日志 ---------- */
+function lgToday(){
+  if(S.time&&/^\d{4}-\d{2}-\d{2}/.test(S.time))return S.time.slice(0,10);
+  const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+function lgShift(ds,days){const p=ds.split('-').map(Number);const d=new Date(p[0],p[1]-1,p[2]+days);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function pickLogDate(delta){const base=lgSelDate||lgToday();lgSelDate=delta===0?lgToday():lgShift(base,delta);loadLog()}
+function renderLog(){
+  $('lg_day').textContent=lgSelDate||lgToday();
+  $('loglist').innerHTML=lgRows.length?lgRows.map(r=>{
+    const ev=r.type===3?('有人(环境光：'+(LG_AMB[r.amb]||'未知')+')'):r.type===4?'无人':r.type===5?('定时设置（'+(LG_SRC[r.src]||'未知触发')+'）· 开'+Math.floor(r.ad/256)+' / 关'+(r.ad%256)+' · 共'+r.b+'条'):((LG_TYPE[r.type]||'事件')+'（'+(LG_SRC[r.src]||'未知触发')+'）');
+    let h='<div class="logitem"><span class="lt">'+r.t+'</span><div><div class="le">'+ev+'</div>';
+    if(r.type===3&&r.dist>0){const lit=Math.max(1,Math.min(8,Math.ceil(r.dist/70)));let cells='';for(let i=0;i<8;i++)cells+='<i class="'+(i<lit?'on':'')+'"></i>';h+='<div class="bar">'+cells+'</div>';}
+    if(lgDetail)h+='<div class="ldetail">AD='+r.ad+' · 距离='+(r.dist>0?(r.dist/100).toFixed(1)+'m':'--')+' · 亮度='+(r.b?r.b+'%':'--')+' · PIR='+(r.pir?'on':'off')+'</div>';
+    return h+'</div></div>';}).join(''):'<div class="empty">当日暂无灯光记录</div>';
+}
+async function loadLog(retry){
+  if(logBusy)return;logBusy=true;
+  if(!lgSelDate||lgSelDate>lgToday())lgSelDate=lgToday();
+  $('lg_picker').max=lgToday();$('lg_picker').value=lgSelDate;
+  try{
+    const r=await fetch('/api/log?date='+encodeURIComponent(lgSelDate)+'&format=csv',{cache:'no-store'});
+    const lines=(await r.text()).trim().split('\n').filter(Boolean);
+    lgRows=lines.slice(1).map(l=>{const p=l.split(',');return p.length>=9?{t:p[0],type:+p[1],src:+p[2],amb:+p[3],dist:+p[5],ad:+p[6],b:+p[7],pir:+p[8]}:null}).filter(Boolean);
+    renderLog();
+  }catch(e){
+    logBusy=false;
+    if(!retry){setTimeout(()=>loadLog(true),500);return;} /* 连接被瞬时重置时自动重试一次 */
+    $('loglist').innerHTML='<div class="empty">日志读取失败</div>';
+    return;
+  }
+  logBusy=false;
+}
+$('lg_picker').onchange=e=>{if(e.target.value){lgSelDate=e.target.value;loadLog()}};
+$('lg_detail').onchange=e=>{lgDetail=e.target.checked;renderLog()};
+/* ---------- 感应/调光/校准/系统 ---------- */
+function startScene(id){save({scene_id:id,scene_speed:clamp(+$('scene_speed').value||5,1,10),scene_dur:clamp(+$('scene_dur').value||10,1,180),scene_cmd:++N.sc})}
+$('scpresave').onclick=()=>{
+  const p=[];for(let i=0;i<4;i++)p.push(clamp(+$('sc'+i+'_b').value||20,20,100)+','+clamp(+$('sc'+i+'_ct').value||0,0,100));
+  save({scene_presets:p.join(';'),ct_algo:+$('ct_algo').value,scene_speed:clamp(+$('scene_speed').value||5,1,10),scene_dur:clamp(+$('scene_dur').value||10,1,180)});
+};
+document.querySelectorAll('#bio_days .day').forEach(el=>el.onclick=()=>{el.classList.toggle('on');dirty.add('bio_days');$('bio_days').classList.add('dirty')});
+$('biosave2').onclick=()=>{
+  let d=0;document.querySelectorAll('#bio_days .day').forEach(el=>{if(el.classList.contains('on'))d|=1<<(+el.dataset.bit)});
+  const p=[];for(let i=0;i<6;i++){
+    const vb=+$('b'+i+'_b').value, vc=+$('b'+i+'_ct').value;
+    p.push(clamp(isNaN(vb)?-1:vb,-1,100)+','+clamp(isNaN(vc)?-1:vc,-1,100));
+  }
+  save({bio_en:$('bio_en2').checked?1:0,bio_strength:clamp(+$('bio_strength2').value||0,0,100),bio_cfg:d+';'+p.join(';')});
+};
+$('bioreset').onclick=()=>save({bio_cfg:'127;-1,0;-1,50;-1,80;-1,50;-1,40;-1,-1',bio_strength:60});
+$('radarsave').onclick=()=>{
+  const toMin=v=>{const p=(v||'00:00').split(':');return clamp((+p[0]||0)*60+(+p[1]||0),0,1439)};
+  save({radar_en:$('radar_en').checked?1:0,pir_en:$('pir_en').checked?1:0,
+    radar_sens:+$('radar_sens').value,light_th:+$('light_th').value,idle_s:+$('idle_s').value,
+    sens_range:+$('sens_range').value,sens_light_mode:+$('sens_light_mode').value,
+    sens_on_act:+$('sens_on_act').value,sens_off_act:+$('sens_off_act').value,
+    sens_report_en:$('sens_report_en').checked?1:0,sens_quiet_en:$('sens_quiet_en').checked?1:0,
+    sens_quiet_start:toMin($('sens_quiet_start').value),sens_quiet_end:toMin($('sens_quiet_end').value)});
+};
+$('prosave').onclick=()=>save({fadeon:Math.round(parseFloat($('fadeon').value||0)*10),fadeoff:Math.round(parseFloat($('fadeoff').value||0)*10),fadetime:Math.round(parseFloat($('fadetime').value||0)*10),gamma_corr:$('gamma_corr').checked?1:0});
+$('calstart').onclick=()=>save({cal_sec:+$('cal_sec').value||30,cal_cmd:++N.cal});
+$('calrevert').onclick=()=>save({rev_cmd:++N.rev});
+$('calfactory').onclick=()=>save({fac_cmd:++N.fac});
+$('wifisave').onclick=()=>save({ssid:$('ssid').value,pass:$('pass').value});
+$('sleepsave').onclick=()=>save({sleep_en:$('sleep_en').checked?1:0,sleep_start:(+$('sleep_start_h').value)*60+(+$('sleep_start_m').value),sleep_end:(+$('sleep_end_h').value)*60+(+$('sleep_end_m').value),sleep_bright:+$('sleep_bright').value,sleep_ct:+$('sleep_ct').value});
+$('bemfasave').onclick=()=>save({bemfa_id:$('bemfa_id').value,bemfa_topic:$('bemfa_topic').value});
+$('otasave').onclick=()=>save({ota_url:$('ota_url').value});
+$('otastart').onclick=()=>save({ota_url:$('ota_url').value,ota_cmd:++N.ota});
+renderTimers();
+loadState();
+/* 日志页只轮询 /api/log, 避免与 /api/state 同时占用两个 socket */
+setInterval(()=>{if(!document.hidden&&!$('scr-log').classList.contains('active'))loadState()},5000);
+setInterval(()=>{if(!document.hidden&&$('scr-log').classList.contains('active'))loadLog()},5000);
+</script>
+</body>
+</html>

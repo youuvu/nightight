@@ -1,0 +1,56 @@
+menu "MQTT App (MQTT 客户端组件)"
+
+    config MQTT_APP_BROKER_URI
+        string "MQTT broker URI"
+        default "mqtt://bemfa.com:9501"
+        help
+            URI to the MQTT broker.
+            Can be overridden at runtime via mqtt_app_config_t.broker_uri.
+
+    config MQTT_APP_CLIENT_ID
+        string "MQTT client ID"
+        default "4d9ec352e0376f2110a0c601a2857225"
+        help
+            Client ID registered to the broker.
+            Default is the public example UID from bemfa.com docs (NOT a real key);
+            replace with your own private key from the bemfa console.
+            Can be overridden at runtime via mqtt_app_config_t.client_id.
+
+    config MQTT_APP_SUB_TOPIC
+        string "Auto-subscribe topic on connect"
+        default "led002"
+        help
+            Topic auto-subscribed on every CONNECTED event.
+            Default "led002" is the public example topic from bemfa.com docs;
+            replace with your own topic. Leave empty to disable auto-subscribe.
+
+    choice MQTT_APP_CERT_VALIDATION
+        prompt "Certificate validation method"
+        default MQTT_APP_CERT_VALIDATE_BUNDLE
+        help
+            Choose how the broker's TLS server certificate is validated.
+            - Certificate bundle (default).
+            - Embedded certificate
+
+        config MQTT_APP_CERT_VALIDATE_BUNDLE
+            bool "Certificate bundle"
+
+        config MQTT_APP_CERT_VALIDATE_MOSQUITTO_CA
+            bool "Embedded Certificate"
+
+    endchoice
+
+    config MQTT_APP_BROKER_CERT_OVERRIDE
+        string "Broker certificate override (PEM body)"
+        default ""
+        help
+            Optional: override server certificate by embedding a PEM constructed
+            from this base64 body. Leave empty to use the certificate bundle or the
+            embedded Mosquitto CA. Provide only the base64 payload without the
+            BEGIN/END markers.
+
+    config MQTT_APP_BROKER_CERT_OVERRIDDEN
+        bool
+        default y if MQTT_APP_BROKER_CERT_OVERRIDE != ""
+
+endmenu

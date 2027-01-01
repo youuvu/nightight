@@ -1,0 +1,4 @@
+version: "1.0.0"
+description: "HLK-LD2420 24GHz 毫米波人体存在雷达驱动:平台无关非阻塞核心(ld2420.c/h,可移植到任意 MCU 平台)+ ESP-IDF 移植层(ld2420_esp32,普通 UART + 独立任务)"
+dependencies:
+  idf: ">=5.2"

@@ -1,0 +1,252 @@
+menu "夜灯参数"
+    # 生效规则: 以下值是"出厂初始值"——首次开机(NVS 无保存)时生效;
+    # 之后在 AP 配网页(热点 esp32_cp)上保存的值存入 NVS 并优先,
+    # 再次修改这里需要擦除 NVS(idf.py erase-flash)才重新生效。
+
+    config NIGHT_LIGHT_WIFI_SSID
+        string "要连接的路由器 SSID(出厂默认)"
+        default "myssid"
+        help
+            首次开机(NVS 无保存)时设备自动尝试连接该路由器。
+            之后以 AP 配网页(热点 esp32_cp)上保存的 WiFi 凭据为准;
+            重新让此值生效需先擦 NVS(idf.py erase-flash)。
+            默认 "myssid" 沿用了 ESP-IDF wifi/get-started/station 示例的演示值,
+            请改成自己的 2.4GHz 路由器名称; 留空 = 出厂不自动连任何路由器, 等用户在配网页填。
+
+    config NIGHT_LIGHT_WIFI_PASS
+        string "路由器密码(开放网络留空)"
+        default "mypassword"
+        help
+            与 SSID 配套使用, 默认为 ESP-IDF 示例的 "mypassword", 请改成自己的密码;
+            留空 = 按开放网络(WIFI_AUTH_OPEN)连接。
+
+    config NIGHT_LIGHT_LIGHT_TH
+        int "环境光 AD 原始值阈值(0..4095, 低于此值才允许感应开灯)"
+        default 800
+        range 0 4095
+        help
+            光敏 ADC(GPIO2, 12-bit)滤波后的原始 AD 值低于该值,
+            感应(雷达 / 热释电)才会触发开灯;不再使用 lux 换算。
+            配网页"感应设置"实时显示当前 AD 原始值, 串口每 5s 也打印
+            "ad=原始值(th=阈值)", 据此调这个值(改完 idf.py reconfigure 再 build)。
+
+    config NIGHT_LIGHT_IDLE_S
+        int "无人自动关灯延迟(秒)"
+        default 30
+        range 5 600
+        help
+            最后一次检测到运动后,保持灯亮的秒数;超过则渐灭。
+
+    config NIGHT_LIGHT_BRIGHT
+        int "亮度(20-100%)"
+        default 60
+        range 20 100
+        help
+            灯的最大亮度百分比(经 gamma 曲线映射到 LEDC 占空比)。
+            20% 以下肉眼几乎看不见, 因此可调下限设为 20%(关灯为 0%, 渐变过程仍可穿过低占空比)。
+
+    config NIGHT_LIGHT_COLOR_TEMP
+        int "色温(0=纯暖白 .. 100=纯正白)"
+        default 30
+        range 0 100
+        help
+            0 全部走暖白灯珠(GPIO5),100 全部走正白灯珠(GPIO4),中间按比例混。
+
+    config NIGHT_LIGHT_FADEON
+        int "开灯渐变时长(0.1秒为单位, 200=20秒)"
+        default 10
+        range 0 200
+        help
+            灯亮起的渐变时长, 单位 0.1s(10=1秒)。0 = 立即。
+
+    config NIGHT_LIGHT_FADEOFF
+        int "关灯渐变时长(0.1秒为单位, 200=20秒)"
+        default 10
+        range 0 200
+        help
+            灯熄灭的渐变时长, 单位 0.1s(10=1秒)。0 = 立即。
+
+    config NIGHT_LIGHT_FADETIME
+        int "调光时长(0.1秒为单位, 200=20秒)"
+        default 10
+        range 0 200
+        help
+            亮灯时调节亮度/色温的渐变时长, 单位 0.1s。0 = 立即。
+
+    config NIGHT_LIGHT_GAMMA
+        bool "伽马矫正(软件调光)"
+        default y
+        help
+            勾选(y): 软件调光, led_dual_task 在"逻辑亮度"空间步进并查伽马
+            曲线(参考"伽马校正渐变3"), 渐变过程视觉亮度均匀;
+            不勾选(n): 硬件调光, 线性映射, LEDC 硬件 fade 引擎推进
+            (占空比空间线性, CPU 不参与, 时长因硬件取整有 ±2 倍以内误差)。
+            两种模式的渐变时长都由上面三个渐变量控制(0 = 立即)。
+            配网页"专业设置"里可运行期切换(存 NVS)。
+
+    config NIGHT_LIGHT_PWM_FREQ
+        int "LED PWM 调光频率(Hz)"
+        default 16000
+        range 1000 20000
+        help
+            PWM 频率越高越无频闪: IEEE 1789 对 100% 调制的 PWM 建议
+            >1250Hz 为低风险、>3000Hz 为无可观察效应; 主流护眼台灯/智能驱动
+            常用 4kHz~20kHz(16kHz 手机拍摄基本无条纹, 20kHz 以上避开可听啸叫)。
+            频率与占空比分辨率互斥, 驱动启动时按实测时钟自动选最高可用分辨率。
+            当前 USB 常供电版本用 APB(80MHz): 16000Hz 约 12bit, 20000Hz 约 11~12bit。
+            若以后恢复电源管理/轻睡眠(见源码 [LOW_POWER] 注释), 需改用 RC_FAST(~17.5MHz),
+            此时 16000Hz 约 9~10bit, 8000Hz 约 11bit, 3600Hz 约 12bit。
+            若仍感到频闪或拍到条纹可调高(如 20000Hz); 若低亮度有明显台阶可调低。
+
+    config NIGHT_LIGHT_RADAR_EN
+        bool "毫米波雷达 LD2420(出厂默认)"
+        default y
+        help
+            出厂是否默认开启毫米波雷达(存在级感应, 静止也能检出)。
+            配网页"感应设置"里可运行期独立开关(存 NVS, 优先于本默认值)。
+
+    config NIGHT_LIGHT_PIR_EN
+        bool "热释电 PIR(出厂默认)"
+        default n
+        help
+            出厂是否默认开启热释电 PIR。默认关, 与雷达可分别使能;
+            配网页"感应设置"里可运行期独立开关(存 NVS, 优先于本默认值)。
+
+    config NIGHT_LIGHT_RADAR_TX_GPIO
+        int "雷达 MCU TX GPIO(-> LD2420 RX)"
+        default 20
+        range 0 21
+        help
+            C3 用 UART0(控制台已走内置 USB-Serial/JTAG, UART0 空闲给雷达)。
+            接线: MCU TX -> LD2420 RX, LD2420 OT1 -> MCU RX(RX GPIO);
+            ⚠️ LD2420 必须 3.3V 供电, 接 5V 会烧。
+
+    config NIGHT_LIGHT_RADAR_RX_GPIO
+        int "雷达 MCU RX GPIO(<- LD2420 OT1)"
+        default 21
+        range 0 21
+        help
+            接收 LD2420 OT1 输出的串口数据(C3 UART0 原生 RX 引脚为 GPIO21)。
+
+    config NIGHT_LIGHT_PIR_GPIO
+        int "热释电 PIR 输入 GPIO"
+        default 1
+        range 0 21
+        help
+            PIR 输出脚(检测到运动输出高电平)。当前例程用 GPIO1;
+            是否使能由 NIGHT_LIGHT_PIR_EN / 配网页"感应设置"控制。
+
+    config NIGHT_LIGHT_SNTP_SERVER
+        string "SNTP 对时服务器"
+        default "ntp.aliyun.com"
+        help
+            连上路由器(拿到 IP)后轮询该 NTP 服务器对时, 时区固定中国 UTC+8。
+            对时成功后"睡眠模式"才生效; 对时失败睡眠模式不生效。
+
+    config NIGHT_LIGHT_SLEEP_EN
+        bool "睡眠模式(出厂默认)"
+        default n
+        help
+            出厂是否默认开启睡眠模式。开启后在"睡眠时段"内灯改用
+            睡眠亮度/色温。对时失败(SNTP 未同步)时不生效。
+            配网页"睡眠模式"里可运行期切换(存 NVS)。
+
+    config NIGHT_LIGHT_SLEEP_START_MIN
+        int "睡眠开始时间(当日分钟数, 22:00=1320)"
+        default 1320
+        range 0 1439
+        help
+            睡眠时段起点, 0..1439 分钟(小时*60+分钟)。默认 1320 = 22:00。
+
+    config NIGHT_LIGHT_SLEEP_END_MIN
+        int "睡眠结束时间(当日分钟数, 06:00=360)"
+        default 360
+        range 0 1439
+        help
+            睡眠时段终点, 0..1439 分钟(小时*60+分钟)。默认 360 = 06:00。
+            开始>结束时视为跨午夜(如 22:00 到次日 06:00)。
+
+    config NIGHT_LIGHT_SLEEP_BRIGHT
+        int "睡眠亮度(20-100%)"
+        default 20
+        range 20 100
+        help
+            睡眠时段内灯使用的亮度百分比。默认 20%(再低几乎不可见)。
+
+    config NIGHT_LIGHT_SLEEP_CT
+        int "睡眠色温(0=纯暖白 .. 100=纯正白)"
+        default 50
+        range 0 100
+        help
+            睡眠时段内灯使用的色温。默认 50%。
+
+    config NIGHT_LIGHT_TMR_ON_EN
+        bool "定时开灯(出厂默认)"
+        default n
+        help
+            出厂是否默认预置一条"每天 22:00 开灯"的定时任务(对时成功才生效)。
+            配网页"定时开关"支持最多 16 条独立任务(增删改/重复星期/单次),
+            这里只是出厂迁移用默认项, 之后以网页保存的 NVS 列表为准。
+
+    config NIGHT_LIGHT_TMR_ON_MIN
+        int "定时开灯时间(当日分钟数, 22:00=1320)"
+        default 1320
+        range 0 1439
+        help
+            定时开灯时刻, 0..1439 分钟(小时*60+分钟)。默认 1320 = 22:00。
+
+    config NIGHT_LIGHT_TMR_OFF_EN
+        bool "定时关灯(出厂默认)"
+        default n
+        help
+            出厂是否默认预置一条"每天 06:00 关灯"的定时任务(对时成功才生效)。
+            配网页"定时开关"支持最多 16 条独立任务(增删改/重复星期/单次),
+            这里只是出厂迁移用默认项, 之后以网页保存的 NVS 列表为准。
+
+    config NIGHT_LIGHT_TMR_OFF_MIN
+        int "定时关灯时间(当日分钟数, 06:00=360)"
+        default 360
+        range 0 1439
+        help
+            出厂"定时关灯"时刻, 0..1439 分钟(小时*60+分钟)。默认 360 = 06:00。
+            网页可添加任意多条开/关定时任务, 支持每天/工作日/周末/自定义星期/单次。
+
+    config NIGHT_LIGHT_CD_MIN
+        int "倒计时时长(分钟)"
+        default 30
+        range 1 1440
+        help
+            倒计时(不需要对时)的默认时长, 配网页可改。
+
+    config NIGHT_LIGHT_CD_ACTION
+        int "倒计时到点动作(0=关灯 1=开灯)"
+        default 0
+        range 0 1
+        help
+            倒计时到点执行的动作, 配网页可改。
+
+    config NIGHT_LIGHT_SCENE_SPEED
+        int "情景动画速度(1=慢 .. 10=快)"
+        default 5
+        range 1 10
+        help
+            呼吸/节拍动画的出厂默认速度。
+            呼吸周期 = (11-速度) 秒, 节拍周期 = (11-速度)*100ms;
+            默认 5(中等): 呼吸 6s, 节拍 0.6s。配网页可改(存 NVS)。
+
+    config NIGHT_LIGHT_SCENE_DUR
+        int "助眠/唤醒默认时长(分钟)"
+        default 10
+        range 1 60
+        help
+            助眠(缓慢灭灯)/唤醒(缓慢亮灯)的出厂默认时长, 配网页可改(存 NVS)。
+
+    config NIGHT_LIGHT_APP_VERSION
+        string "固件版本号(显示在配网页 OTA 页)"
+        default "1.0.3"
+        help
+            当前固件版本号, 烧录后显示在配网页"OTA 升级"页并随开机日志打印。
+            发布新版固件时手动递增(如 1.0.0 -> 1.0.1), 只用 数字/点/横线,
+            不要用空格或 = 号。
+
+endmenu

@@ -1,0 +1,44 @@
+# ---- 目标芯片 ----
+CONFIG_IDF_TARGET="esp32c3"
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+
+# ---- 控制台走内置 USB-Serial/JTAG ----
+# 腾出 UART0(GPIO20/21)给毫米波雷达;烧录用的那个 COM 口就是 USB 口,
+# 串口日志直接从这里出,不用再接 USB-UART 桥。
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+
+# ---- 电源管理(当前硬件版本常插 USB 供电, 暂时关闭)----
+# 当前硬件版本一直由 USB 供电, 暂不需要空闲降频/light sleep, 故注释掉。
+# 以后改回电池/低功耗硬件时: 取消下面这行注释, 并恢复 app_main.c 与
+# led_dual.c 中标注 "[LOW_POWER]" 的注释块即可。
+# CONFIG_PM_ENABLE=y
+
+# ---- WiFi(SoftAP 配网 + STA 联网)----
+# SoftAP 建热点出配网页, STA 连路由器走 MQTT。
+CONFIG_ESP_WIFI_SOFTAP_SUPPORT=y
+# 给 STA 多几个 RX 缓冲,弱信号/配网页 + MQTT 并发时更稳
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=6
+
+# ---- 分区表: 启用工程内 partitions.csv(OTA 双 app)----
+# ota_0/ota_1 各 0x1E0000(~1.875MB) + ota_data, 支持网页 HTTP OTA;
+# nvs/phy_init 偏移与内置表一致,已保存的 NVS 配置重烧不丢。
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_PARTITION_TABLE_OFFSET=0x8000
+CONFIG_PARTITION_TABLE_TOTAL_SIZE=0x4000
+
+# ---- 蓝牙不启用 ----
+# 当前版本不接入米家 BLE, 保持蓝牙关闭以省 flash/RAM 并简化构建。
+
+# ---- 内存/连接数调优(WiFi + MQTT + 配网页共存)----
+# 巴法云只收发 "on#74"/"off#0" 这类短载荷, 5760 的 TCP 窗口用不完
+CONFIG_LWIP_TCP_SND_BUF_DEFAULT=2880
+CONFIG_LWIP_TCP_WND_DEFAULT=2880
+# 配网页带自定义请求头, 默认 512 偏小
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
+# 配网页每 5 秒轮询 state/log, 手机浏览器还会保持多条 keep-alive 连接;
+# 10 个 lwip socket 会被 httpd/MQTT/SNTP 占满, accept 报 ENFILE(23),
+# 表现为日志接口隔几次读取失败或连接被重置, 调到 16 留出余量
+CONFIG_LWIP_MAX_SOCKETS=16
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=16
+CONFIG_ESP_WIFI_DYNAMIC_TX_BUFFER_NUM=16

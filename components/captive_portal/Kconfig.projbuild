@@ -1,0 +1,37 @@
+menu "Captive Portal (SoftAP 配网组件)"
+
+    config CP_AP_SSID
+        string "SoftAP SSID (缺省热点名)"
+        default "esp32_cp"
+        help
+            配置热点的缺省名称。运行时可通过 cp_config_t.ap_ssid 覆盖。
+
+    config CP_AP_PASSWORD
+        string "SoftAP Password (缺省热点密码)"
+        default "12345678"
+        help
+            配置热点的缺省密码(WPA2)。留空表示开放热点;
+            运行时可通过 cp_config_t.ap_password 覆盖。
+
+    config CP_AP_CHANNEL
+        int "SoftAP channel"
+        default 1
+        range 1 13
+        help
+            配置热点的缺省信道。
+
+    config CP_AP_MAX_STA
+        int "Maximal STA connections"
+        default 4
+        range 1 15
+        help
+            配置热点允许的最大连接数。
+
+    config CP_ENABLE_DHCP_CAPTIVEPORTAL
+        bool "Provide portal URI via DHCP option 114"
+        default y
+        help
+            通过 DHCP option 114 下发配网页面地址,
+            现代系统(iOS/Android/Windows)会直接打开页面。
+
+endmenu

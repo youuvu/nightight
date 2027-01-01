@@ -1,0 +1,12 @@
+menu "Serial Debug Console"
+
+    config DEBUG_CONSOLE_EN
+        bool "Enable UART/USB serial command console (AI debug)"
+        default y
+        help
+            Ported from ESP-IDF examples/system/console. Provides an interactive
+            command line on the existing console port (USB Serial/JTAG) with
+            standard system/NVS commands plus night-light debug commands.
+            Disable for mass production if the debug shell is not wanted.
+
+endmenu
