@@ -156,8 +156,9 @@ static int parse_dns_request(char *req, size_t req_len, char *dns_reply, size_t 
     ESP_LOGD(TAG, "DNS query with header id: 0x%X, flags: 0x%X, qd_count: %d",
              ntohs(header->id), ntohs(header->flags), ntohs(header->qd_count));
 
-    // Not a standard query
-    if ((header->flags & OPCODE_MASK) != 0)
+    // Not a standard query (flags 是网络字节序, 必须先 ntohs 再取 OPCODE 位;
+    // 旧代码直接对未转换的 uint16_t 做 & 0x7800, 在小端芯片上恒为 0, 非标准查询也会被回包)
+    if ((ntohs(header->flags) & OPCODE_MASK) != 0)
     {
         return 0;
     }
