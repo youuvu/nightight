@@ -9,6 +9,8 @@
 - 固件版本：`1.0.3`（可在 `menuconfig` → 夜灯参数中修改）
 - 当前版本**不启用蓝牙 / 米家 BLE**，只保留 Wi-Fi + MQTT + 配网页
 
+> 参赛话题：#嘉立创EDA AI生态热身赛
+
 ---
 
 ## 功能特性
@@ -65,18 +67,28 @@
 ├── sdkconfig.defaults       默认配置（芯片/控制台/分区/网络缓冲）
 ├── partitions.csv           OTA 双 app 分区表（4MB）
 ├── dependencies.lock        组件管理器依赖锁（确保版本可复现）
+├── tests/                   可运行测试案例（见 tests/README.md）
+│   ├── case1_light_core_host/   主机侧：灯控纯逻辑单元测试
+│   ├── case2_ld2420_host/       主机侧：雷达驱动协议/去抖测试
+│   ├── case3_sensor_pir_host/   主机侧：PIR 驱动测试
+│   ├── case4_cp_codec_host/     主机侧：配网定时列表编解码测试
+│   ├── case5_build_check/       集成：构建产物与分区余量检查
+│   ├── case6_device_selftest/   集成：板端串口/HTTP 自检（需开发板）
+│   └── stubs/                   主机侧测试用的最小 ESP-IDF/FreeRTOS 桩
+├── LICENSE                  MIT
 ├── main/
 │   ├── app_main.c           组装与业务胶水（WiFi/MQTT/OTA/配网回调、占用状态机）
 │   ├── light_ctl.c/.h       灯控决策中枢（感应/手动/定时/情景/睡眠/节律/日志）
 │   ├── sntp_time.c/.h       SNTP 对时（UTC+8）
 │   └── Kconfig.projbuild    夜灯参数（出厂默认值）
 └── components/
+    ├── light_core/          灯控纯逻辑（色温算法/日出日落/定时窗口/时段/情景预设，无 IDF 依赖，可主机测试）
     ├── led_dual/            双路 LEDC + 软件渐变/呼吸/节拍动画
     ├── sensor_lux/          光敏 ADC + 低通滤波（依赖 espp/filters、espp/math）
     ├── sensor_pir/          PIR 中断驱动 + 任务 + 回调
     ├── ld2420/              LD2420 协议核心（非阻塞、平台无关）+ ESP-IDF 移植层
     ├── sensor_radar/        雷达上电引导、存在去抖、校准/撤销/恢复出厂、自愈
-    ├── captive_portal/      SoftAP 配网、网页（gzip 预压缩）、REST API、DNS 劫持
+    ├── captive_portal/      SoftAP 配网、网页（gzip 预压缩）、REST API、DNS 劫持；定时列表编解码在独立文件 cp_timers_codec.c（纯字符串，可主机测试）
     ├── dns_server/          Captive Portal DNS
     ├── mqtt_app/            MQTT 客户端封装（巴法云）
     ├── ota_update/          HTTP OTA 升级
@@ -164,6 +176,28 @@ idf.py -p COM5 monitor                 # 仅看日志（Ctrl+] 退出）
 | `mqtt_app` | `MQTT_APP_BROKER_URI` | `mqtt://bemfa.com:9501` |
 | `mqtt_app` | `MQTT_APP_CLIENT_ID` | `4d9ec352e0376f2110a0c601a2857225`（巴法云文档公开示例 UID，**仅演示，需替换**） |
 | `mqtt_app` | `MQTT_APP_SUB_TOPIC` | `led002`（巴法云文档公开示例主题，**仅演示，需替换**） |
+
+---
+
+## 测试案例（可运行）
+
+工程按组件拆分，每个组件都有独立测试；最后再用集成用例验整包。完整说明见
+[`tests/README.md`](tests/README.md)，这里给速查表：
+
+| 用例 | 被测组件 | 需要硬件 | 运行命令 | 预期结果 |
+|---|---|---|---|---|
+| case1 | `light_core` 灯控纯逻辑 | 否（gcc） | `tests/case1_light_core_host/run.bat` | `RESULT: PASS (74 checks)` |
+| case2 | `ld2420` 毫米波雷达驱动 | 否（gcc） | `tests/case2_ld2420_host/run.bat` | `RESULT: PASS (75 checks)` |
+| case3 | `sensor_pir` 热释电驱动 | 否（gcc） | `tests/case3_sensor_pir_host/run.bat` | `RESULT: PASS (23 checks)` |
+| case4 | `captive_portal` 定时列表编解码 | 否（gcc） | `tests/case4_cp_codec_host/run.bat` | `RESULT: PASS (50 checks)` |
+| case5 | 整包构建产物 | 否（ESP-IDF v6.1） | `tests/case5_build_check/run.bat` | `RESULT: PASS (6 checks)` |
+| case6 | 整机集成（串口/HTTP） | 是（ESP32-C3 开发板） | `python tests/case6_device_selftest/device_selftest.py --port COM6` | `RESULT: PASS (10 checks)` |
+
+- 主机侧用例（case1~4）不需要任何硬件，只要主机有 `gcc`；测试桩在 `tests/stubs/`。
+- case5 在 ESP-IDF 命令行环境中运行，首次会自动 `idf.py set-target esp32c3` 再编译。
+- case6 需要串口（`pip install pyserial`）；加 `--host <设备IP>` 可一并校验 `/api/state` 与配网页。
+- 实测记录（2027-01-01，v1.0.3）：case1~4 共 222 项断言全过；case5 二进制 0x14f9c0、分区余量 30.1%；
+  case6 `min heap 114,208 B`、`radar=ready`、`on`/`off` 灯态切换正常、无 Guru/panic。
 
 ---
 
@@ -297,3 +331,33 @@ idf.py -p COM5 monitor                 # 仅看日志（Ctrl+] 退出）
 - 日出日落默认坐标为北京（`39.90N, 116.40E`），其他地区请在配网页或 `geo` 命令中修改。
 - 雷达灵敏度滑块保存的是相对基准的缩放系数（50=基准门限），精确调节请用「雷达底噪校准」。
 - 当前硬件为 USB 常供电，`CONFIG_PM_ENABLE` 与 light sleep 默认关闭；改电池供电时按源码 `[LOW_POWER]` 注释恢复。
+
+---
+
+## 参赛信息与目标验收表
+
+- 参赛话题：#嘉立创EDA AI生态热身赛
+- 仓库定位：**ESP32-C3 智能夜灯固件（可复现、可单独测试每个组件）**，同时作为硬件设计的验证载荷。
+- 开发记录：所有提交均按组件/功能拆分，`main` 始终可编译，分支与合并记录见 `git log --graph`。
+
+| # | 立项目标 | 验收标准 | 当前状态 | 证据 |
+|---|---|---|---|---|
+| 1 | 灯控决策可独立测试 | 纯逻辑组件与主机单测，全部断言通过 | 已实现 | `components/light_core`、case1（74 checks） |
+| 2 | 雷达驱动可独立测试 | 合成帧解析/去抖/命令协议通过，无需硬件 | 已实现 | `components/ld2420`、case2（75 checks） |
+| 3 | PIR 驱动可独立测试 | 中断→队列→任务→回调全链路通过 | 已实现 | `components/sensor_pir`、case3（23 checks） |
+| 4 | 配网组件可独立测试 | 定时列表编解码与非法输入处理通过 | 已实现 | `components/captive_portal/cp_timers_codec.c`、case4（50 checks） |
+| 5 | 固件可一键构建且尺寸受控 | 0 error/0 warning，bin 小于分区且余量 ≥5% | 已实现 | case5（余量 30.1%，v1.0.3） |
+| 6 | 整机上板可自检 | 串口命令行、雷达、灯控 on/off、无 panic | 已实现 | case6（10 checks，实测 COM6） |
+| 7 | 配网页/MQTT/OTA 可用 | HTTP API 200、OTA 双分区、MQTT 仅拿到 IP 后启动 | 已实现 | `captive_portal`、`ota_update`、`mqtt_app`；case6 `--host` |
+| 8 | 多模型兼容性验证 | 同一版本、同一组样例，各厂商模型均可复现 | 待开展 | 见下节 |
+
+### 模型兼容性验证（如实记录）
+
+本仓库当前**尚未开展跨厂商模型验证**，故不在此列任何未实测的结论。
+计划：以同一版仓库 + case1~6 作为统一验收样例，对每个模型记录「模型名称与版本 / 运行命令 /
+预期结果 / 实测结果」，全部实测通过后在本节补表。
+
+### 已知不足与后续
+
+- 配网页 `/api/log` 仍为整日拉取，未做增量；灯光日志 NVS 合并落盘（3s）牺牲异常掉电前最多 3s 的数据。
+- 低功耗（light sleep / 电池供电）未启用。
