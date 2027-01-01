@@ -33,3 +33,5 @@ typedef int esp_err_t;
     } while (0)
 
 #define ESP_ERROR_CHECK_WITHOUT_ABORT(x) ESP_ERROR_CHECK(x)
+
+const char *esp_err_to_name(esp_err_t err);
