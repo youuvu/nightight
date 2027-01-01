@@ -18,3 +18,9 @@ typedef uint32_t     TickType_t;
 #define portMAX_DELAY ((TickType_t)0xFFFFFFFFU)
 #define pdMS_TO_TICKS(ms) ((TickType_t)(ms))
 #define IRAM_ATTR     /* 测试桩不需要把函数放进 IRAM */
+
+/* 临界区桩: 单线程主机测试里为空操作 */
+typedef int portMUX_TYPE;
+#define portMUX_INITIALIZER_UNLOCKED 0
+#define portENTER_CRITICAL(mux) do { (void)(mux); } while (0)
+#define portEXIT_CRITICAL(mux)  do { (void)(mux); } while (0)
