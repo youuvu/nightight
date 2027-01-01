@@ -20,7 +20,6 @@
  */
 #include <string.h>
 #include <time.h>
-#include <math.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -38,13 +37,19 @@
 #include "sensor_lux.h"
 #include "sensor_pir.h"
 #include "sntp_time.h"
+#include "light_core.h"
 #include "light_ctl.h"
 
 static const char *TAG = "light_ctl";
 
-#ifndef M_PI
-#define M_PI 3.14159265358979323846
-#endif
+/* 纯逻辑组件 light_core 用独立常量表达定时类型/日出锚点, 这里保证与配网页组件一致 */
+_Static_assert(CP_TIMER_POINT == LC_TIMER_POINT, "LC_TIMER_POINT mismatch");
+_Static_assert(CP_TIMER_RANGE == LC_TIMER_RANGE, "LC_TIMER_RANGE mismatch");
+_Static_assert(CP_SUN_NONE == LC_SUN_NONE, "LC_SUN_NONE mismatch");
+_Static_assert(CP_SUN_RISE == LC_SUN_RISE, "LC_SUN_RISE mismatch");
+_Static_assert(CP_SUN_SET == LC_SUN_SET, "LC_SUN_SET mismatch");
+_Static_assert(CP_SUN_DAY == LC_SUN_DAY, "LC_SUN_DAY mismatch");
+_Static_assert(CP_SUN_NIGHT == LC_SUN_NIGHT, "LC_SUN_NIGHT mismatch");
 
 #define LIGHT_REQ_MOTION 0
 #define LIGHT_REQ_USER_ON 1  /* 手动开灯(命令) */
@@ -151,27 +156,8 @@ void light_ctl_sun_events(time_t day_ts, int *rise_min, int *set_min)
 {
     struct tm tm;
     localtime_r(&day_ts, &tm);
-    double rad = M_PI / 180.0;
-    /* 以当地正午近似求太阳赤纬与均时差 */
-    double gamma = 2.0 * M_PI / 365.0 * (tm.tm_yday + 0.5);
-    double eqtime = 229.18 * (0.000075 + 0.001868 * cos(gamma) - 0.032077 * sin(gamma)
-                              - 0.014615 * cos(2 * gamma) - 0.040849 * sin(2 * gamma));
-    double decl = 0.006918 - 0.399912 * cos(gamma) + 0.070257 * sin(gamma)
-                  - 0.006758 * cos(2 * gamma) + 0.000907 * sin(2 * gamma)
-                  - 0.002697 * cos(3 * gamma) + 0.00148 * sin(3 * gamma);
-    double lat = s_set.lat_x100 / 100.0;
-    double lon = s_set.lon_x100 / 100.0;
-    double cos_ha = (cos(90.833 * rad) - sin(lat * rad) * sin(decl)) /
-                    (cos(lat * rad) * cos(decl));
-    if (cos_ha < -1.0) cos_ha = -1.0;
-    if (cos_ha > 1.0)  cos_ha = 1.0;
-    double ha_deg = acos(cos_ha) / rad;
-    int sunrise_utc = (int)(720.0 - 4.0 * (lon + ha_deg) - eqtime + 0.5);
-    int sunset_utc  = (int)(720.0 - 4.0 * (lon - ha_deg) - eqtime + 0.5);
-    int rise = sunrise_utc + 480; /* UTC+8 */
-    int set  = sunset_utc + 480;
-    *rise_min = (rise < 0) ? 0 : ((rise > 1439) ? 1439 : rise);
-    *set_min  = (set  < 0) ? 0 : ((set  > 1439) ? 1439 : set);
+    lc_sun_events(s_set.lat_x100 / 100.0, s_set.lon_x100 / 100.0, tm.tm_yday,
+                  rise_min, set_min);
 }
 
 /**
@@ -188,24 +174,8 @@ void light_ctl_timer_window(const cp_timer_item_t *it, time_t day_ts,
     int rise = 720, set = 1080;
     if (it->sun_ref != CP_SUN_NONE)
         light_ctl_sun_events(day_ts, &rise, &set);
-    int st = it->minute, en = it->minute2;
-    bool cr = false;
-    switch (it->sun_ref) {
-    case CP_SUN_RISE:  st = rise + it->sun_offset; break;
-    case CP_SUN_SET:   st = set  + it->sun_offset; break;
-    case CP_SUN_DAY:   st = rise; en = set; break;
-    case CP_SUN_NIGHT: st = set;  en = rise; cr = true; break;
-    default: break;
-    }
-    if (it->kind == CP_TIMER_RANGE && en < st)
-        cr = true;
-    if (st < 0) st = 0;
-    if (st > 1439) st = 1439;
-    if (en < 0) en = 0;
-    if (en > 1439) en = 1439;
-    *start_min = st;
-    *end_min = en;
-    *cross = cr;
+    lc_timer_window(it->kind, it->sun_ref, it->minute, it->minute2, it->sun_offset,
+                    rise, set, start_min, end_min, cross);
 }
 
 /**
@@ -266,12 +236,7 @@ static bool sens_quiet_now(void)
     struct tm tm;
     localtime_r(&now, &tm);
     int m = tm.tm_hour * 60 + tm.tm_min;
-    int st = s_set.sens_quiet_start, ed = s_set.sens_quiet_end;
-    if (st == ed)
-        return false;
-    if (st < ed)
-        return (m >= st && m < ed);
-    return (m >= st || m < ed); /* 跨午夜 */
+    return lc_minute_in_range(m, s_set.sens_quiet_start, s_set.sens_quiet_end);
 }
 
 /**
@@ -290,12 +255,8 @@ static bool sleep_active(uint8_t *eff_bright, uint8_t *eff_ct)
     time_t now = sntp_time_now();
     struct tm tm;
     localtime_r(&now, &tm);
-    uint16_t min = (uint16_t)(tm.tm_hour * 60 + tm.tm_min);
-    bool in;
-    if (s_set.sleep_start <= s_set.sleep_end)
-        in = (min >= s_set.sleep_start && min < s_set.sleep_end);
-    else
-        in = (min >= s_set.sleep_start || min < s_set.sleep_end); /* 跨午夜时段 */
+    int min = tm.tm_hour * 60 + tm.tm_min;
+    bool in = lc_minute_in_range(min, s_set.sleep_start, s_set.sleep_end);
     if (in)
     {
         *eff_bright = s_set.sleep_bright;
@@ -318,28 +279,8 @@ static struct
 /** @brief 从 "b,ct;b,ct;b,ct;b,ct" 解析 4 个静态情景预设; 格式非法时保留旧值 */
 static void scene_presets_parse(const char *str)
 {
-    if (!str || !*str)
-        return;
     uint8_t nb[4], nct[4];
-    int idx = 0;
-    const char *p = str;
-    while (*p && idx < 4)
-    {
-        char *end;
-        long b = strtol(p, &end, 10);
-        if (end == p || *end != ',')
-            return;
-        long ct = strtol(end + 1, &end, 10);
-        if (*end != '\0' && *end != ';')
-            return;
-        if (b < 20 || b > 100 || ct < 0 || ct > 100)
-            return;
-        nb[idx] = (uint8_t)b;
-        nct[idx] = (uint8_t)ct;
-        idx++;
-        p = (*end == ';') ? end + 1 : end;
-    }
-    if (idx != 4 || *p != '\0')
+    if (!lc_scene_presets_parse(str, nb, nct))
         return;
     for (int i = 0; i < 4; i++)
     {
@@ -489,20 +430,12 @@ static bool bio_active(uint8_t *eff_b, uint8_t *eff_ct)
 }
 
 /**
- * @brief 双色宽域算法色温修正表(y = 100*(x/100)^1.5, 查表免浮点)
- * @note 对标米家「色温大师」双色宽域算法: 低色温段更暖、高色温段扩展更宽,
- *       使 APP 显示的色温值更接近灯具实际色温; 双色线性算法则直接使用原值。
+ * @brief 按当前色温算法把 APP 色温档位映射为 LED 实际混光比
+ * @note 查表与夹取逻辑在纯逻辑组件 light_core 中, 便于主机侧单元测试
  */
-static const uint8_t s_ct_wide[101] = {
-    0,0,0,1,1,1,1,2,2,3,3,4,4,5,5,6,6,7,8,8,9,10,10,11,12,12,13,14,15,16,16,17,18,19,20,21,22,23,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,39,40,41,42,43,44,45,46,48,49,50,51,52,54,55,56,57,59,60,61,62,64,65,66,68,69,70,72,73,74,76,77,78,80,81,83,84,85,87,88,90,91,93,94,96,97,99,100
-};
-
-/** @brief 按当前色温算法把 APP 色温档位映射为 LED 实际混光比 */
 static uint8_t ct_apply_algo(int ct)
 {
-    if (ct < 0) ct = 0;
-    if (ct > 100) ct = 100;
-    return (s_set.ct_algo == 1) ? s_ct_wide[ct] : (uint8_t)ct;
+    return lc_ct_apply(ct, s_set.ct_algo);
 }
 
 /**
