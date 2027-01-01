@@ -74,7 +74,13 @@
 │   ├── case4_cp_codec_host/     主机侧：配网定时列表编解码测试
 │   ├── case5_build_check/       集成：构建产物与分区余量检查
 │   ├── case6_device_selftest/   集成：板端串口/HTTP 自检（需开发板）
-│   └── stubs/                   主机侧测试用的最小 ESP-IDF/FreeRTOS 桩
+│   ├── case7_light_log_host/    主机侧：灯光日志（合并落盘/NVS 恢复/导出）
+│   ├── case8_led_dual_host/     主机侧：双色温 LED 驱动（映射/渐变/动画）
+│   ├── case9_mqtt_app_host/     主机侧：MQTT 客户端封装（事件/订阅/发布/回滚）
+│   ├── case10_ota_update_host/  主机侧：HTTP OTA 状态机（进度/失败/回滚）
+│   ├── case11_dns_server_host/  主机侧：配网 DNS 劫持应答（规则/报文/错误路径）
+│   ├── case12_sensor_lux_host/  主机侧：光敏 ADC 采集（prime/低通/钳位）
+│   └── stubs/                   主机侧测试用的最小 ESP-IDF/FreeRTOS/外设桩
 ├── LICENSE                  MIT
 ├── main/
 │   ├── app_main.c           组装与业务胶水（WiFi/MQTT/OTA/配网回调、占用状态机）
@@ -192,12 +198,22 @@ idf.py -p COM5 monitor                 # 仅看日志（Ctrl+] 退出）
 | case4 | `captive_portal` 定时列表编解码 | 否（gcc） | `tests/case4_cp_codec_host/run.bat` | `RESULT: PASS (50 checks)` |
 | case5 | 整包构建产物 | 否（ESP-IDF v6.1） | `tests/case5_build_check/run.bat` | `RESULT: PASS (6 checks)` |
 | case6 | 整机集成（串口/HTTP） | 是（ESP32-C3 开发板） | `python tests/case6_device_selftest/device_selftest.py --port COM6` | `RESULT: PASS (10 checks)` |
+| case7 | `light_log` 灯光日志 | 否（gcc） | `tests/case7_light_log_host/run.bat` | `RESULT: PASS (85 checks)` |
+| case8 | `led_dual` 双色温 LED 驱动 | 否（gcc） | `tests/case8_led_dual_host/run.bat` | `RESULT: PASS (164 checks)` |
+| case9 | `mqtt_app` MQTT 客户端封装 | 否（gcc） | `tests/case9_mqtt_app_host/run.bat` | `RESULT: PASS (115 checks)` |
+| case10 | `ota_update` HTTP OTA 升级 | 否（gcc） | `tests/case10_ota_update_host/run.bat` | `RESULT: PASS (310 checks)` |
+| case11 | `dns_server` 配网 DNS 劫持 | 否（gcc） | `tests/case11_dns_server_host/run.bat` | `RESULT: PASS (166 checks)` |
+| case12 | `sensor_lux` 光敏 ADC 采集 | 否（g++） | `tests/case12_sensor_lux_host/run.bat` | `RESULT: PASS (42 checks)` |
 
-- 主机侧用例（case1~4）不需要任何硬件，只要主机有 `gcc`；测试桩在 `tests/stubs/`。
+- 主机侧用例（case1~4、case7~12）不需要任何硬件，只要主机有 `gcc` / `g++`（case12）；测试桩在 `tests/stubs/`。
 - case5 在 ESP-IDF 命令行环境中运行，首次会自动 `idf.py set-target esp32c3` 再编译。
 - case6 需要串口（`pip install pyserial`）；加 `--host <设备IP>` 可一并校验 `/api/state` 与配网页。
-- 实测记录（2027-01-01，v1.0.3）：case1~4 共 222 项断言全过；case5 二进制 0x14f9c0、分区余量 30.1%；
-  case6 `min heap 114,208 B`、`radar=ready`、`on`/`off` 灯态切换正常、无 Guru/panic。
+- 剩余 4 处 SDK 强耦合组件（`ld2420_esp32`、`sensor_radar`、`captive_portal` 主体、`debug_console`）
+  未单独做主机单测，原因与现有覆盖见 [`tests/README.md`](tests/README.md) 的「剩余组件覆盖评估」。
+- 实测记录（2027-01-01）：case1~4、case7~12 共 10 个主机用例 **1104 项断言全过**；
+  case5 二进制 0x14f9d0（1,374,672 bytes）、分区余量 30.1%（591,408 bytes）；
+  case6 板端实测为 DNS 修复前烧录的 v1.0.3：`min heap 114,208 B`、`radar=ready`、`on`/`off` 正常、无 Guru/panic
+  （DNS 字节序修复后已重新编译通过 case5，尚未重新烧录复跑 case6）。
 
 ---
 
@@ -350,14 +366,19 @@ idf.py -p COM5 monitor                 # 仅看日志（Ctrl+] 退出）
 | 6 | 整机上板可自检 | 串口命令行、雷达、灯控 on/off、无 panic | 已实现 | case6（10 checks，实测 COM6） |
 | 7 | 配网页/MQTT/OTA 可用 | HTTP API 200、OTA 双分区、MQTT 仅拿到 IP 后启动 | 已实现 | `captive_portal`、`ota_update`、`mqtt_app`；case6 `--host` |
 | 8 | 多模型兼容性验证 | 同一版本、同一组样例，各厂商模型均可复现 | 待开展 | 见下节 |
+| 9 | 其余可测组件均有独立主机用例 | 日志/LED/MQTT/OTA/DNS/光敏 6 个组件的主机单测全部断言通过 | 已实现 | case7~12（共 882 checks） |
+| 10 | 测试能发现并修复真实缺陷 | 修复 DNS 非标准 OPCODE 判断未做 `ntohs` 的字节序缺陷并加回归断言 | 已实现 | `components/dns_server/dns_server.c`、case11 |
 
 ### 模型兼容性验证（如实记录）
 
 本仓库当前**尚未开展跨厂商模型验证**，故不在此列任何未实测的结论。
-计划：以同一版仓库 + case1~6 作为统一验收样例，对每个模型记录「模型名称与版本 / 运行命令 /
+计划：以同一版仓库 + case1~12 作为统一验收样例，对每个模型记录「模型名称与版本 / 运行命令 /
 预期结果 / 实测结果」，全部实测通过后在本节补表。
 
 ### 已知不足与后续
 
 - 配网页 `/api/log` 仍为整日拉取，未做增量；灯光日志 NVS 合并落盘（3s）牺牲异常掉电前最多 3s 的数据。
 - 低功耗（light sleep / 电池供电）未启用。
+- `sensor_radar` 等 4 处 SDK/硬件强耦合组件暂无主机单测（现有覆盖见 `tests/README.md`）；
+  其中 `sensor_radar` 若要补主机测试需先实现 LD2420 设备模拟器，列为后续增强。
+- `dns_server` 的字节序修复只做了主机回归与固件重编译，尚未重新烧录做板端复测。
