@@ -1,0 +1,11 @@
+{
+  "ok": true,
+  "value": {
+    "project": "youuuvuvuv/智能夜灯 人体存在传感器",
+    "uuid": "a62ad0c8b2114877bd50b2f2012f074e",
+    "drcErr": "Error: 指定的主题消息在对应的画布内没有相关订阅",
+    "rt": false
+  },
+  "logs": [],
+  "durationMs": 60
+}
