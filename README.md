@@ -67,6 +67,12 @@
 ├── sdkconfig.defaults       默认配置（芯片/控制台/分区/网络缓冲）
 ├── partitions.csv           OTA 双 app 分区表（4MB）
 ├── dependencies.lock        组件管理器依赖锁（确保版本可复现）
+├── hardware/                嘉立创EDA 硬件工程（工程包 / BOM / CLI 原始日志 / 截图）
+│   ├── README.md            硬件说明、网络表、CLI 复现步骤、已知限制
+│   ├── ProPrj_智能夜灯 人体存在传感器_2027-01-01.epro2
+│   ├── BOM_原理图器件清单.md
+│   ├── logs/                EDA CLI 读回的器件 / 导线 / DRC 原始返回
+│   └── screenshots/         自动布线录屏抽帧
 ├── tests/                   可运行测试案例（见 tests/README.md）
 │   ├── case1_light_core_host/   主机侧：灯控纯逻辑单元测试
 │   ├── case2_ld2420_host/       主机侧：雷达驱动协议/去抖测试
@@ -100,6 +106,28 @@
     ├── ota_update/          HTTP OTA 升级
     ├── light_log/           灯光日志（加锁 + 合并落盘 NVS）
     └── debug_console/       串口命令行（移植自 ESP-IDF console 示例）
+```
+
+---
+
+## 硬件工程与 AI 开发流程（嘉立创EDA CLI）
+
+硬件部分（原理图 / PCB）在 **嘉立创EDA 专业版 V4.1.140** 内完成，工程包、BOM 与 AI 操作证据都在 [`hardware/`](hardware/README.md)：
+
+- 工程：`hardware/ProPrj_智能夜灯 人体存在传感器_2027-01-01.epro2` —— 31 个器件、20 个网络
+  （器件表见 [`hardware/BOM_原理图器件清单.md`](hardware/BOM_原理图器件清单.md)，网络表见 `hardware/README.md`）。
+- AI 操作：通过内置 CLI `lceda-pro` 的 `open` / `invoke` / `doc api` 真实接入工程 —— 读回原理图器件与导线、
+  诊断原理图问题、调用 `pcb_Document.startAutoRouting` 触发 AI 自动布线；原始返回在 `hardware/logs/`，
+  操作现场在 `hardware/screenshots/`。
+- 固件侧用 `tests/` 的 12 个用例锁定同一套功能定义（10 个主机侧用例纯 gcc 即可跑，1 个构建检查，1 个板端自检）。
+- 硬件当前限制（DRC 未清零、U8 自建器件待替换等）如实列在 `hardware/README.md` 的「已知限制」。
+
+复现命令（Windows，`lceda-pro` 为 EDA 安装目录内可执行文件）：
+
+```powershell
+lceda-pro doctor
+lceda-pro open --path "hardware\ProPrj_智能夜灯 人体存在传感器_2027-01-01.epro2" --mode half_offline
+lceda-pro invoke --session <sessionId> --code-file <读取原理图的脚本>.js
 ```
 
 ---
@@ -368,12 +396,25 @@ idf.py -p COM5 monitor                 # 仅看日志（Ctrl+] 退出）
 | 8 | 多模型兼容性验证 | 同一版本、同一组样例，各厂商模型均可复现 | 待开展 | 见下节 |
 | 9 | 其余可测组件均有独立主机用例 | 日志/LED/MQTT/OTA/DNS/光敏 6 个组件的主机单测全部断言通过 | 已实现 | case7~12（共 882 checks） |
 | 10 | 测试能发现并修复真实缺陷 | 修复 DNS 非标准 OPCODE 判断未做 `ntohs` 的字节序缺陷并加回归断言 | 已实现 | `components/dns_server/dns_server.c`、case11 |
+| 11 | 硬件工程由 AI 经嘉立创EDA CLI 接入 | 工程可打开、器件/网络可由 CLI 读回、AI 自动布线完成 | 已实现（DRC 未清零，见 `hardware/README.md` 已知限制） | `hardware/`、`hardware/logs/`、`hardware/screenshots/` |
 
 ### 模型兼容性验证（如实记录）
 
-本仓库当前**尚未开展跨厂商模型验证**，故不在此列任何未实测的结论。
-计划：以同一版仓库 + case1~12 作为统一验收样例，对每个模型记录「模型名称与版本 / 运行命令 /
-预期结果 / 实测结果」，全部实测通过后在本节补表。
+**当前状态：尚未完成跨厂商模型实测**（验收表第 8 项）。为避免填写未实测的结论，本节只给出统一测试样例与记录表；
+每个实际跑通的「厂商 + 模型版本」填一行，未跑的不填。
+
+**统一测试样例（同一版本仓库、同一组样例）**
+
+| 样例 | 输入 | 运行命令 | 预期结果 |
+|---|---|---|---|
+| S1 主机侧用例 | 本仓库 `tests/case1~4,7~12` | `tests/caseN_..._host/run.bat`（逐个） | 10 个用例全部 `RESULT: PASS`（共 1104 项断言） |
+| S2 硬件工程读回 | `hardware/ProPrj_智能夜灯 人体存在传感器_2027-01-01.epro2` | `lceda-pro open --path <工程> --mode half_offline`，再 `invoke` 调 `eda.sch_Document.getElementsInRegion` 覆盖 `Schematic1/P1` 全区域 | 器件 31、导线/标签 78、网络 20（与 `hardware/logs/01`、`02` 一致） |
+
+**实测记录表**
+
+| 厂商 | 模型名称及版本 | Agent 平台 | 样例 | 预期 | 实测 | 运行命令 | 日期 |
+|---|---|---|---|---|---|---|---|
+| （待填） | | | S1 + S2 | PASS / 31 器件 / 20 网络 | | | |
 
 ### 已知不足与后续
 
