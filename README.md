@@ -238,7 +238,8 @@ idf.py -p COM5 monitor                 # 仅看日志（Ctrl+] 退出）
 - case6 需要串口（`pip install pyserial`）；加 `--host <设备IP>` 可一并校验 `/api/state` 与配网页。
 - 剩余 4 处 SDK 强耦合组件（`ld2420_esp32`、`sensor_radar`、`captive_portal` 主体、`debug_console`）
   未单独做主机单测，原因与现有覆盖见 [`tests/README.md`](tests/README.md) 的「剩余组件覆盖评估」。
-- 实测记录（2027-01-01）：case1~4、case7~12 共 10 个主机用例 **1104 项断言全过**；
+- 实测记录（2027-01-01，2027-01-02 复跑一致，见 `hardware/logs/06_host_tests_20270102.md`）：
+  case1~4、case7~12 共 10 个主机用例 **1104 项断言全过**；
   case5 二进制 0x14f9d0（1,374,672 bytes）、分区余量 30.1%（591,408 bytes）；
   case6 板端实测为 DNS 修复前烧录的 v1.0.3：`min heap 114,208 B`、`radar=ready`、`on`/`off` 正常、无 Guru/panic
   （DNS 字节序修复后已重新编译通过 case5，尚未重新烧录复跑 case6）。
